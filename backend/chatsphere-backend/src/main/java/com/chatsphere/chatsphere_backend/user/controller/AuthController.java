@@ -8,6 +8,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import com.chatsphere.chatsphere_backend.user.dto.LoginRequest;
+import com.chatsphere.chatsphere_backend.user.dto.LoginResponse;
 
 @RestController
 @RequestMapping("/api/auth")
@@ -25,5 +27,13 @@ public class AuthController {
         return ResponseEntity
                 .status(HttpStatus.CREATED)
                 .body(response);
+    }
+
+    @PostMapping("/login")
+    public ResponseEntity<LoginResponse> login(
+        @Valid @RequestBody LoginRequest request) {
+            
+        LoginResponse response = userService.login(request);
+        return ResponseEntity.ok(response);
     }
 }
