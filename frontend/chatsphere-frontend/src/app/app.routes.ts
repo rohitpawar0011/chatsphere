@@ -1,11 +1,16 @@
+
 import { Routes } from '@angular/router';
-import { authGuard } from './core/guards/auth-guard';
+import {
+  authGuard,
+  guestGuard
+} from './core/guards/auth-guard';
 
 export const routes: Routes = [
 
-  // Authentication routes (without MainLayout)
+  // Authentication routes
   {
     path: 'login',
+    canActivate: [guestGuard],
     loadComponent: () =>
       import('./features/auth/login/login')
         .then(m => m.Login)
@@ -13,6 +18,7 @@ export const routes: Routes = [
 
   {
     path: 'register',
+    canActivate: [guestGuard],
     loadComponent: () =>
       import('./features/auth/register/register')
         .then(m => m.Register)
@@ -32,12 +38,12 @@ export const routes: Routes = [
         redirectTo: 'chat'
       },
       {
-  path: 'chat',
-  canActivate: [authGuard],
-  loadComponent: () =>
-    import('./features/chat/pages/chat-page/chat-page')
-      .then(m => m.ChatPage)
-}
+        path: 'chat',
+        canActivate: [authGuard],
+        loadComponent: () =>
+          import('./features/chat/pages/chat-page/chat-page')
+            .then(m => m.ChatPage)
+      }
     ]
   },
 
