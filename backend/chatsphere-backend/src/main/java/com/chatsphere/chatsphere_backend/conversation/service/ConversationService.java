@@ -75,7 +75,7 @@ public class ConversationService {
                             .collect(Collectors.toSet());
 
             if (existingUserIds.equals(expectedUserIds)) {
-                return toResponse(conversation);
+                return toResponse(conversation, currentUserEmail);
             }
         }
 
@@ -91,7 +91,7 @@ public class ConversationService {
                 createMember(conversation, recipient, "MEMBER")
         ));
 
-        return toResponse(conversation);
+        return toResponse(conversation, currentUserEmail);
     }
 
     // Create a group conversation
@@ -154,7 +154,7 @@ public class ConversationService {
 
         conversationMemberRepository.saveAll(members);
 
-        return toResponse(savedConversation);
+        return toResponse(savedConversation, currentUserEmail);
     }
 
     // Retrieve all conversations belonging to a user
@@ -166,7 +166,7 @@ public class ConversationService {
         return conversationMemberRepository.findByUserId(user.getId())
                 .stream()
                 .map(ConversationMember::getConversation)
-                .map(this::toResponse)
+                .map(conversation -> toResponse(conversation, userEmail))
                 .toList();
     }
 
@@ -191,20 +191,44 @@ public class ConversationService {
     }
 
     // Convert entity into response DTO
-    private ConversationResponse toResponse(Conversation conversation) {
+    private ConversationResponse toResponse(
+            Conversation conversation,
+            String currentUserEmail) {
 
-        List<Long> memberIds = conversationMemberRepository
-                .findByConversationId(conversation.getId())
-                .stream()
+        List<ConversationMember> members =
+                conversationMemberRepository.findByConversationId(
+                        conversation.getId()
+                );
+
+        List<Long> memberIds = members.stream()
                 .map(member -> member.getUser().getId())
                 .toList();
 
+        String conversationName = conversation.getName();
+        String profilePicture = null;
+
+        if (conversation.getType() == ConversationType.PRIVATE) {
+
+            User otherUser = members.stream()
+                    .map(ConversationMember::getUser)
+                    .filter(user -> !user.getEmail().equals(currentUserEmail))
+                    .findFirst()
+                    .orElseThrow(() -> new ResponseStatusException(
+                            HttpStatus.INTERNAL_SERVER_ERROR,
+                            "Private conversation participant not found"
+                    ));
+
+            conversationName = otherUser.getDisplayName();
+            profilePicture = otherUser.getProfilePicture();
+        }
+
         return ConversationResponse.builder()
                 .id(conversation.getId())
-                .name(conversation.getName())
+                .name(conversationName)
                 .type(conversation.getType())
                 .createdById(conversation.getCreatedBy().getId())
                 .memberIds(memberIds)
+                .profilePicture(profilePicture)
                 .createdAt(conversation.getCreatedAt())
                 .updatedAt(conversation.getUpdatedAt())
                 .build();
