@@ -8,7 +8,9 @@ import {
   map,
   of
 } from 'rxjs';
+
 import { Api } from './api';
+import { Websocket } from './websocket';
 
 interface UserResponse {
   id: number;
@@ -29,6 +31,7 @@ interface LoginResponse {
 export class AuthService {
 
   private readonly api = inject(Api);
+  private readonly websocket = inject(Websocket);
 
   private readonly _isAuthenticated = signal(false);
   readonly isAuthenticated = this._isAuthenticated.asReadonly();
@@ -47,6 +50,8 @@ export class AuthService {
         localStorage.setItem('token', response.token);
         this._isAuthenticated.set(true);
         this._currentUser.set(response.user);
+
+        this.connectWebSocket();
       })
     );
   }
@@ -74,6 +79,16 @@ export class AuthService {
     return localStorage.getItem('token');
   }
 
+  // Connect WebSocket using stored JWT
+  private connectWebSocket(): void {
+
+    const token = this.getToken();
+
+    if (token) {
+      this.websocket.connect(token);
+    }
+  }
+
   // Get current user
   getCurrentUser(): Observable<UserResponse> {
 
@@ -95,6 +110,9 @@ export class AuthService {
     }
 
     return this.getCurrentUser().pipe(
+      tap(() => {
+        this.connectWebSocket();
+      }),
       map(() => undefined),
       catchError(() => {
         this.logout();
@@ -105,6 +123,9 @@ export class AuthService {
 
   // Logout
   logout(): void {
+
+    this.websocket.disconnect();
+
     localStorage.removeItem('token');
     this._isAuthenticated.set(false);
     this._currentUser.set(null);

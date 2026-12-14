@@ -10,7 +10,6 @@ import {
   Notification as NotificationService,
   IncomingNotification
 } from './notification';
-import { ChatService } from '../../features/chat/services/chat';
 import { IncomingChatMessage } from '../../features/chat/models/chat.models';
 
 @Injectable({
@@ -23,10 +22,9 @@ export class Websocket {
   private readonly brokerURL = environment.websocketUrl;
 
   private readonly notificationService = inject(NotificationService);
-  private readonly chatService = inject(ChatService);
 
-  // Connect to WebSocket server
-  connect(): void {
+  // Connect to WebSocket server with JWT authentication
+  connect(token: string): void {
 
     if (this.client?.active) {
       return;
@@ -34,6 +32,11 @@ export class Websocket {
 
     this.client = new Client({
       brokerURL: this.brokerURL,
+
+      connectHeaders: {
+        Authorization: `Bearer ${token}`
+      },
+
       reconnectDelay: 5000,
 
       onConnect: () => {
@@ -42,6 +45,7 @@ export class Websocket {
 
       onStompError: (frame) => {
         console.error('STOMP error:', frame.headers['message']);
+        console.error('STOMP details:', frame.body);
       },
 
       onWebSocketError: (error) => {
@@ -86,6 +90,23 @@ export class Websocket {
     });
   }
 
+  // Subscribe to incoming chat messages
+  subscribeToMessages(
+    destination: string,
+    callback: (message: IncomingChatMessage) => void
+  ): StompSubscription | undefined {
+
+    return this.subscribe(destination, (message) => {
+      try {
+        const data: IncomingChatMessage = JSON.parse(message);
+        callback(data);
+
+      } catch (error) {
+        console.error('Invalid chat message:', error);
+      }
+    });
+  }
+
   // Send a message
   send(destination: string, body: unknown): void {
 
@@ -99,24 +120,6 @@ export class Websocket {
       body: JSON.stringify(body)
     });
   }
-  subscribeToMessages(
-  destination: string
-): StompSubscription | undefined {
-
-  return this.subscribe(destination, (message) => {
-    try {
-      const data: IncomingChatMessage = JSON.parse(message);
-
-      this.chatService.receiveMessage(
-        data.conversationId,
-        data.content
-      );
-
-    } catch (error) {
-      console.error('Invalid chat message:', error);
-    }
-  });
-}
 
   // Disconnect
   disconnect(): void {
