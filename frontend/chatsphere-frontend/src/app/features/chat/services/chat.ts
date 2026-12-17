@@ -9,12 +9,15 @@ import {
 
 import { Api } from '../../../core/services/api';
 import { AuthService } from '../../../core/services/auth';
+import { Websocket } from '../../../core/services/websocket';
 
 import {
   Conversation,
   ConversationResponse,
+  Message,
   MessageResponse,
-  MessagePageResponse
+  MessagePageResponse,
+  IncomingChatMessage
 } from '../models/chat.models';
 
 @Injectable({
@@ -24,6 +27,7 @@ export class ChatService {
 
   private readonly api = inject(Api);
   private readonly authService = inject(AuthService);
+  private readonly websocket = inject(Websocket);
 
   private _conversations = signal<Conversation[]>([]);
 
@@ -39,9 +43,11 @@ export class ChatService {
   );
 
   constructor() {
+
     this.loadConversations();
 
-    // Automatically load messages when the selected conversation changes.
+    // Load history and subscribe to real-time messages
+    // whenever the selected conversation changes.
     effect((onCleanup) => {
 
       const conversationId = this.selectedConversationId();
@@ -51,6 +57,15 @@ export class ChatService {
         return;
       }
 
+      // Subscribe to incoming messages.
+      const stopWatching = this.websocket.watchMessages(
+        `/topic/conversations/${conversationId}`,
+        (message: IncomingChatMessage) => {
+          this.handleIncomingMessage(message, currentUserId);
+        }
+      );
+
+      // Load previous messages from REST API.
       const subscription = this.api
         .get<MessagePageResponse>(
           `messages/conversation/${conversationId}?page=0&size=20`
@@ -58,31 +73,42 @@ export class ChatService {
         .subscribe({
           next: (response) => {
 
-            // Backend returns newest messages first.
-            // Reverse them so the chat displays oldest first.
-            const messages = [...response.content]
-              .reverse()
+            const history = response.content
               .map(message =>
                 this.mapMessage(message, currentUserId)
               );
 
             this._conversations.update(conversations =>
-              conversations.map(conversation =>
-                conversation.id === conversationId
-                  ? {
-                      ...conversation,
-                      messages,
-                      lastMessage:
-                        messages.length > 0
-                          ? messages[messages.length - 1].content
-                          : '',
-                      updatedAt:
-                        messages.length > 0
-                          ? messages[messages.length - 1].createdAt
-                          : conversation.updatedAt
-                    }
-                  : conversation
-              )
+              conversations.map(conversation => {
+
+                if (conversation.id !== conversationId) {
+                  return conversation;
+                }
+
+                // Merge history with messages received while loading.
+                const messageMap = new Map<string, Message>();
+
+                [...history, ...conversation.messages].forEach(message => {
+                  messageMap.set(message.id, message);
+                });
+
+                const messages = Array.from(messageMap.values())
+                  .sort(
+                    (a, b) =>
+                      a.createdAt.getTime() - b.createdAt.getTime()
+                  );
+
+                return {
+                  ...conversation,
+                  messages,
+                  lastMessage: messages.length > 0
+                    ? messages[messages.length - 1].content
+                    : '',
+                  updatedAt: messages.length > 0
+                    ? messages[messages.length - 1].createdAt
+                    : conversation.updatedAt
+                };
+              })
             );
           },
 
@@ -94,8 +120,11 @@ export class ChatService {
           }
         });
 
-      // Cancel the previous request when selection changes.
-      onCleanup(() => subscription.unsubscribe());
+      // Clean up when switching conversations.
+      onCleanup(() => {
+        subscription.unsubscribe();
+        stopWatching();
+      });
     });
   }
 
@@ -136,27 +165,68 @@ export class ChatService {
       });
   }
 
-  // Convert backend message response to frontend message model
+  // Convert backend message to frontend message model
   private mapMessage(
-    message: MessageResponse,
+    message: MessageResponse | IncomingChatMessage,
     currentUserId: number
-  ) {
+  ): Message {
+
     return {
       id: String(message.id),
       content: message.content,
       sender: message.senderId === currentUserId
-        ? 'me' as const
-        : 'other' as const,
+        ? 'me'
+        : 'other',
       createdAt: new Date(message.createdAt),
       status: message.senderId === currentUserId
-        ? 'sent' as const
-        : 'delivered' as const,
+        ? 'sent'
+        : 'delivered',
       senderId: message.senderId,
       senderName: message.senderName,
       senderProfilePicture: message.senderProfilePicture,
       updatedAt: new Date(message.updatedAt),
       deleted: message.deleted
     };
+  }
+
+  // Handle incoming WebSocket messages
+  private handleIncomingMessage(
+    message: IncomingChatMessage,
+    currentUserId: number
+  ): void {
+
+    const conversationId = String(message.conversationId);
+
+    const newMessage = this.mapMessage(message, currentUserId);
+
+    this._conversations.update(conversations =>
+      conversations.map(conversation => {
+
+        if (conversation.id !== conversationId) {
+          return conversation;
+        }
+
+        // Prevent duplicate messages.
+        if (conversation.messages.some(
+          existing => existing.id === newMessage.id
+        )) {
+          return conversation;
+        }
+
+        const messages = [...conversation.messages, newMessage]
+          .sort(
+            (a, b) =>
+              a.createdAt.getTime() - b.createdAt.getTime()
+          );
+
+        return {
+          ...conversation,
+          messages,
+          lastMessage: newMessage.content,
+          updatedAt: newMessage.createdAt
+        };
+      })
+    );
   }
 
   // Generate initials from conversation name
@@ -189,66 +259,21 @@ export class ChatService {
     this.selectedConversationId.set(null);
   }
 
-  // Temporary local message handling
-  sendMessage(content: string): void {
+  // Send message through WebSocket
+  sendMessage(content: string): boolean {
 
     const conversationId = this.selectedConversationId();
 
     if (!conversationId) {
-      return;
+      return false;
     }
 
-    const newMessage = {
-      id: crypto.randomUUID(),
-      content,
-      sender: 'me' as const,
-      createdAt: new Date(),
-      status: 'sent' as const
-    };
-
-    this._conversations.update(conversations =>
-      conversations.map(conversation =>
-        conversation.id === conversationId
-          ? {
-              ...conversation,
-              messages: [...conversation.messages, newMessage],
-              lastMessage: content,
-              updatedAt: new Date()
-            }
-          : conversation
-      )
-    );
-  }
-
-  // Temporary incoming message handling
-  receiveMessage(
-    conversationId: string,
-    content: string
-  ): void {
-
-    const newMessage = {
-      id: crypto.randomUUID(),
-      content,
-      sender: 'other' as const,
-      createdAt: new Date(),
-      status: 'delivered' as const
-    };
-
-    this._conversations.update(conversations =>
-      conversations.map(conversation =>
-        conversation.id === conversationId
-          ? {
-              ...conversation,
-              messages: [...conversation.messages, newMessage],
-              lastMessage: content,
-              updatedAt: new Date(),
-              unreadCount:
-                conversation.id === this.selectedConversationId()
-                  ? conversation.unreadCount
-                  : conversation.unreadCount + 1
-            }
-          : conversation
-      )
+    return this.websocket.send(
+      `/app/conversations/${conversationId}/messages`,
+      {
+        conversationId: Number(conversationId),
+        content
+      }
     );
   }
 
