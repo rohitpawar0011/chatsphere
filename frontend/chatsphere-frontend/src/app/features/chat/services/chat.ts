@@ -61,7 +61,13 @@ export class ChatService {
       const stopWatching = this.websocket.watchMessages(
         `/topic/conversations/${conversationId}`,
         (message: IncomingChatMessage) => {
+
           this.handleIncomingMessage(message, currentUserId);
+
+          // Acknowledge delivery only for messages from other users.
+          if (message.senderId !== currentUserId) {
+            this.acknowledgeDelivery(message.id);
+          }
         }
       );
 
@@ -77,6 +83,13 @@ export class ChatService {
               .map(message =>
                 this.mapMessage(message, currentUserId)
               );
+
+            // Acknowledge previously received messages as well.
+            response.content.forEach(message => {
+              if (message.senderId !== currentUserId) {
+                this.acknowledgeDelivery(message.id);
+              }
+            });
 
             this._conversations.update(conversations =>
               conversations.map(conversation => {
@@ -128,7 +141,7 @@ export class ChatService {
     });
   }
 
-  // Load conversations from backend
+  // Load conversations from backend.
   loadConversations(): void {
 
     this.api.get<ConversationResponse[]>('conversations')
@@ -165,7 +178,7 @@ export class ChatService {
       });
   }
 
-  // Convert backend message to frontend message model
+  // Convert backend message to frontend message model.
   private mapMessage(
     message: MessageResponse | IncomingChatMessage,
     currentUserId: number
@@ -189,7 +202,7 @@ export class ChatService {
     };
   }
 
-  // Handle incoming WebSocket messages
+  // Handle incoming WebSocket messages.
   private handleIncomingMessage(
     message: IncomingChatMessage,
     currentUserId: number
@@ -229,7 +242,22 @@ export class ChatService {
     );
   }
 
-  // Generate initials from conversation name
+  // Send delivery acknowledgement to backend.
+  private acknowledgeDelivery(messageId: number): void {
+
+    const sent = this.websocket.send(
+      `/app/messages/${messageId}/delivered`,
+      {}
+    );
+
+    if (!sent) {
+      console.warn(
+        `Delivery acknowledgement could not be sent for message ${messageId}`
+      );
+    }
+  }
+
+  // Generate initials from conversation name.
   private getInitials(name: string): string {
 
     return name
@@ -240,7 +268,7 @@ export class ChatService {
       .join('');
   }
 
-  // Select a conversation
+  // Select a conversation.
   selectConversation(id: string): void {
 
     this.selectedConversationId.set(id);
@@ -254,12 +282,12 @@ export class ChatService {
     );
   }
 
-  // Clear selected conversation
+  // Clear selected conversation.
   clearSelectedConversation(): void {
     this.selectedConversationId.set(null);
   }
 
-  // Send message through WebSocket
+  // Send message through WebSocket.
   sendMessage(content: string): boolean {
 
     const conversationId = this.selectedConversationId();
@@ -277,7 +305,7 @@ export class ChatService {
     );
   }
 
-  // Conversation search
+  // Conversation search.
   readonly searchTerm = signal('');
 
   readonly filteredConversations = computed(() => {
