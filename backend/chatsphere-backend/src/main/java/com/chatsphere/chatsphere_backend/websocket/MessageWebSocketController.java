@@ -23,6 +23,7 @@ public class MessageWebSocketController {
     private final MessageService messageService;
     private final SimpMessagingTemplate messagingTemplate;
 
+    // Send a new message.
     @MessageMapping("/conversations/{conversationId}/messages")
     public void sendMessage(
             @DestinationVariable Long conversationId,
@@ -54,6 +55,26 @@ public class MessageWebSocketController {
         messagingTemplate.convertAndSend(
                 "/topic/conversations/" + conversationId,
                 response
+        );
+    }
+
+    // Acknowledge that a recipient has received a message.
+    @MessageMapping("/messages/{messageId}/delivered")
+    public void acknowledgeDelivery(
+            @DestinationVariable Long messageId,
+            Principal principal
+    ) {
+
+        if (principal == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED,
+                    "Authentication required"
+            );
+        }
+
+        messageService.acknowledgeDelivery(
+                principal.getName(),
+                messageId
         );
     }
 }

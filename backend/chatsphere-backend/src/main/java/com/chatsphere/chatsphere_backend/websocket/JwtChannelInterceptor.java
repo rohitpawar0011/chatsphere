@@ -79,7 +79,7 @@ public class JwtChannelInterceptor implements ChannelInterceptor {
             accessor.setUser(authentication);
         }
 
-        // Allow clients to send only to the message application destination.
+        // Allow only authorized application destinations.
         if (StompCommand.SEND.equals(accessor.getCommand())) {
 
             Principal principal = accessor.getUser();
@@ -92,10 +92,20 @@ public class JwtChannelInterceptor implements ChannelInterceptor {
 
             String destination = accessor.getDestination();
 
-            if (destination == null ||
-                    !destination.matches(
+            boolean isMessageDestination =
+                    destination != null &&
+                    destination.matches(
                             "/app/conversations/\\d+/messages"
-                    )) {
+                    );
+
+            boolean isDeliveryAcknowledgementDestination =
+                    destination != null &&
+                    destination.matches(
+                            "/app/messages/\\d+/delivered"
+                    );
+
+            if (!isMessageDestination &&
+                    !isDeliveryAcknowledgementDestination) {
                 throw new AccessDeniedException(
                         "Send destination not allowed"
                 );
