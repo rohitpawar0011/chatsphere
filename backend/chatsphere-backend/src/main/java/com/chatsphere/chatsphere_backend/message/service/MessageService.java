@@ -2,11 +2,14 @@
 package com.chatsphere.chatsphere_backend.message.service;
 
 import com.chatsphere.chatsphere_backend.conversation.entity.Conversation;
+import com.chatsphere.chatsphere_backend.conversation.entity.ConversationMember;
 import com.chatsphere.chatsphere_backend.conversation.repository.ConversationMemberRepository;
 import com.chatsphere.chatsphere_backend.conversation.repository.ConversationRepository;
 import com.chatsphere.chatsphere_backend.message.dto.MessageResponse;
 import com.chatsphere.chatsphere_backend.message.entity.Message;
+import com.chatsphere.chatsphere_backend.message.entity.MessageReceipt;
 import com.chatsphere.chatsphere_backend.message.repository.MessageRepository;
+import com.chatsphere.chatsphere_backend.message.repository.MessageReceiptRepository;
 import com.chatsphere.chatsphere_backend.user.entity.User;
 import com.chatsphere.chatsphere_backend.user.repository.UserRepository;
 
@@ -18,17 +21,26 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+
 @Service
 @RequiredArgsConstructor
 @Transactional
 public class MessageService {
 
     private final MessageRepository messageRepository;
+    private final MessageReceiptRepository messageReceiptRepository;
     private final ConversationRepository conversationRepository;
     private final ConversationMemberRepository conversationMemberRepository;
     private final UserRepository userRepository;
 
-    public MessageResponse sendMessage(String userEmail, Long conversationId, String content) {
+    public MessageResponse sendMessage(
+            String userEmail,
+            Long conversationId,
+            String content
+    ) {
 
         User sender = getUserByEmail(userEmail);
 
@@ -47,7 +59,53 @@ public class MessageService {
 
         Message savedMessage = messageRepository.save(message);
 
+        // Create a receipt for every recipient except the sender.
+        List<ConversationMember> members =
+                conversationMemberRepository.findByConversationId(conversationId);
+
+        List<MessageReceipt> receipts = new ArrayList<>();
+
+        for (ConversationMember member : members) {
+
+            User recipient = member.getUser();
+
+            if (!recipient.getId().equals(sender.getId())) {
+
+                MessageReceipt receipt = MessageReceipt.builder()
+                        .message(savedMessage)
+                        .recipient(recipient)
+                        .build();
+
+                receipts.add(receipt);
+            }
+        }
+
+        if (!receipts.isEmpty()) {
+            messageReceiptRepository.saveAll(receipts);
+        }
+
         return toResponse(savedMessage);
+    }
+
+    // Mark a message as delivered for its intended recipient.
+    public void acknowledgeDelivery(String userEmail, Long messageId) {
+
+        User recipient = getUserByEmail(userEmail);
+
+        MessageReceipt receipt = messageReceiptRepository
+                .findByMessageIdAndRecipientId(
+                        messageId,
+                        recipient.getId()
+                )
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.FORBIDDEN,
+                        "You are not an authorized recipient of this message"
+                ));
+
+        if (receipt.getDeliveredAt() == null) {
+            receipt.setDeliveredAt(LocalDateTime.now());
+            messageReceiptRepository.save(receipt);
+        }
     }
 
     @Transactional(readOnly = true)
