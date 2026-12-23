@@ -1,8 +1,10 @@
 package com.chatsphere.chatsphere_backend.user.controller;
 
+import com.chatsphere.chatsphere_backend.user.dto.LoginResponse;
+import com.chatsphere.chatsphere_backend.user.dto.UpdateProfileRequest;
 import com.chatsphere.chatsphere_backend.user.dto.UserResponse;
-import com.chatsphere.chatsphere_backend.user.entity.User;
-import com.chatsphere.chatsphere_backend.user.repository.UserRepository;
+import com.chatsphere.chatsphere_backend.user.service.UserService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -13,27 +15,24 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 public class UserController {
 
-    private final UserRepository userRepository;
+    private final UserService userService;
 
     @GetMapping("/me")
     public ResponseEntity<UserResponse> getCurrentUser(
             Authentication authentication) {
 
-        String email = authentication.getName();
+        return ResponseEntity.ok(
+                userService.getCurrentUser(authentication.getName())
+        );
+    }
 
-        User user = userRepository.findByEmail(email)
-                .orElseThrow(() ->
-                        new RuntimeException("User not found")
-                );
+    @PutMapping("/me")
+    public ResponseEntity<LoginResponse> updateCurrentUser(
+            @Valid @RequestBody UpdateProfileRequest request,
+            Authentication authentication) {
 
-        UserResponse response = UserResponse.builder()
-                .id(user.getId())
-                .username(user.getUsername())
-                .email(user.getEmail())
-                .displayName(user.getDisplayName())
-                .profilePicture(user.getProfilePicture())
-                .build();
-
-        return ResponseEntity.ok(response);
+        return ResponseEntity.ok(
+                userService.updateProfile(authentication.getName(), request)
+        );
     }
 }

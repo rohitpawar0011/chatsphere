@@ -34,6 +34,7 @@ public class User {
     private String profilePicture;
 
     @Column(nullable = false)
+    @Builder.Default
     private boolean enabled = true;
 
     @Column(nullable = false, updatable = false)
