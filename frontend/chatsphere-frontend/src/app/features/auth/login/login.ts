@@ -54,28 +54,9 @@ export class Login {
     this.authService.login(email, password).subscribe({
 
       next: () => {
-
-  this.authService.getCurrentUser().subscribe({
-
-    next: (user) => {
-      console.log('Authenticated user:', user);
-
-      this.isSubmitting = false;
-      this.router.navigate(['/chat']);
-    },
-
-    error: (error) => {
-      this.isSubmitting = false;
-
-      this.errorMessage =
-        'Unable to retrieve your profile. Please try again.';
-
-      console.error('Get current user error:', error);
-    }
-
-  });
-
-},
+        this.isSubmitting = false;
+        this.router.navigate(['/chat']);
+      },
 
       error: (error) => {
         this.isSubmitting = false;

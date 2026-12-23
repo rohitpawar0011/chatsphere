@@ -10,9 +10,10 @@ import {
 } from 'rxjs';
 
 import { Api } from './api';
+import { Notification as NotificationService } from './notification';
 import { Websocket } from './websocket';
 
-interface UserResponse {
+export interface UserResponse {
   id: number;
   username: string;
   email: string;
@@ -20,9 +21,16 @@ interface UserResponse {
   profilePicture: string | null;
 }
 
-interface LoginResponse {
+export interface LoginResponse {
   token: string;
   user: UserResponse;
+}
+
+export interface UpdateProfileRequest {
+  username?: string;
+  email?: string;
+  displayName?: string;
+  profilePicture?: string;
 }
 
 @Injectable({
@@ -32,12 +40,15 @@ export class AuthService {
 
   private readonly api = inject(Api);
   private readonly websocket = inject(Websocket);
+  private readonly notificationService = inject(NotificationService);
 
   private readonly _isAuthenticated = signal(false);
   readonly isAuthenticated = this._isAuthenticated.asReadonly();
 
   private readonly _currentUser = signal<UserResponse | null>(null);
   readonly currentUser = this._currentUser.asReadonly();
+
+  private stopWatchingNotifications?: () => void;
 
   // Login
   login(email: string, password: string): Observable<LoginResponse> {
@@ -51,7 +62,7 @@ export class AuthService {
         this._isAuthenticated.set(true);
         this._currentUser.set(response.user);
 
-        this.connectWebSocket();
+        this.startRealtimeSession();
       })
     );
   }
@@ -74,19 +85,45 @@ export class AuthService {
     );
   }
 
+  // Update authenticated user's profile and refresh JWT session token.
+  updateProfile(request: UpdateProfileRequest): Observable<LoginResponse> {
+
+    const previousEmail = this._currentUser()?.email;
+
+    return this.api.put<LoginResponse>('users/me', request).pipe(
+      tap(response => {
+        localStorage.setItem('token', response.token);
+        this._currentUser.set(response.user);
+        this._isAuthenticated.set(true);
+
+        if (previousEmail !== response.user.email) {
+          this.websocket.connect(response.token);
+        }
+      })
+    );
+  }
+
   // Get JWT token
   getToken(): string | null {
     return localStorage.getItem('token');
   }
 
-  // Connect WebSocket using stored JWT
-  private connectWebSocket(): void {
-
+  // Connect WebSocket and subscribe to user notifications.
+  private startRealtimeSession(): void {
     const token = this.getToken();
 
-    if (token) {
-      this.websocket.connect(token);
+    if (!token) {
+      return;
     }
+
+    this.websocket.connect(token);
+
+    this.stopWatchingNotifications?.();
+    this.stopWatchingNotifications = this.websocket.watchNotifications(
+      '/user/queue/notifications'
+    );
+
+    this.notificationService.loadNotifications();
   }
 
   // Get current user
@@ -111,7 +148,7 @@ export class AuthService {
 
     return this.getCurrentUser().pipe(
       tap(() => {
-        this.connectWebSocket();
+        this.startRealtimeSession();
       }),
       map(() => undefined),
       catchError(() => {
@@ -124,7 +161,11 @@ export class AuthService {
   // Logout
   logout(): void {
 
+    this.stopWatchingNotifications?.();
+    this.stopWatchingNotifications = undefined;
+
     this.websocket.disconnect();
+    this.notificationService.reset();
 
     localStorage.removeItem('token');
     this._isAuthenticated.set(false);
