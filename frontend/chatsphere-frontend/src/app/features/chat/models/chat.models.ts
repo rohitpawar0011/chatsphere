@@ -1,15 +1,25 @@
 
+export type MessageStatus = 'sent' | 'delivered' | 'read';
+
+export type MessageEventType =
+  | 'MESSAGE_CREATED'
+  | 'MESSAGE_UPDATED'
+  | 'MESSAGE_DELETED'
+  | 'MESSAGE_DELIVERED'
+  | 'MESSAGE_READ';
+
 export interface Message {
   id: string;
   content: string;
   sender: 'me' | 'other';
   createdAt: Date;
-  status: 'sent' | 'delivered' | 'read';
+  status: MessageStatus;
 
   senderId?: number;
   senderName?: string;
   senderProfilePicture?: string | null;
   updatedAt?: Date;
+  edited?: boolean;
   deleted?: boolean;
 }
 
@@ -48,9 +58,25 @@ export interface IncomingChatMessage {
   conversationId: number;
   createdAt: string;
   updatedAt: string;
+  edited?: boolean;
   deleted: boolean;
+  status?: MessageStatus;
 }
 
+export interface MessageReceiptEvent {
+  messageId: number;
+  conversationId: number;
+  recipientId: number;
+  status: MessageStatus;
+  deliveredAt: string | null;
+  readAt: string | null;
+}
+
+export interface MessageSocketEvent {
+  type: MessageEventType;
+  message?: IncomingChatMessage | null;
+  receipt?: MessageReceiptEvent | null;
+}
 
 export interface MessageResponse {
   id: number;
@@ -61,7 +87,9 @@ export interface MessageResponse {
   conversationId: number;
   createdAt: string;
   updatedAt: string;
+  edited?: boolean;
   deleted: boolean;
+  status?: MessageStatus;
 }
 
 export interface MessagePageResponse {

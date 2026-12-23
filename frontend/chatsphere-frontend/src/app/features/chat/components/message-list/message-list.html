@@ -9,10 +9,41 @@
     @for (message of conversation.messages; track message.id) {
 
       <div
-        class="flex"
+        class="group flex items-center gap-2"
         [class.justify-end]="message.sender === 'me'"
         [class.justify-start]="message.sender === 'other'"
       >
+
+        @if (message.sender === 'me' && editingMessageId() !== message.id) {
+          <div
+            class="flex items-center gap-1 opacity-0 transition-opacity
+                   group-hover:opacity-100 focus-within:opacity-100"
+          >
+            <button
+              type="button"
+              title="Edit message"
+              aria-label="Edit message"
+              (click)="startEdit(message)"
+              class="p-1.5 rounded-lg text-slate-400
+                     hover:text-violet-600 hover:bg-violet-50
+                     transition-colors"
+            >
+              <svg lucidePencil [size]="15" [strokeWidth]="2"></svg>
+            </button>
+
+            <button
+              type="button"
+              title="Delete message"
+              aria-label="Delete message"
+              (click)="confirmDelete(message)"
+              class="p-1.5 rounded-lg text-slate-400
+                     hover:text-red-600 hover:bg-red-50
+                     transition-colors"
+            >
+              <svg lucideTrash2 [size]="15" [strokeWidth]="2"></svg>
+            </button>
+          </div>
+        }
 
         <div
           class="max-w-[70%] rounded-2xl px-4 py-3 shadow-sm"
@@ -24,30 +55,90 @@
           [class.rounded-tl-none]="message.sender === 'other'"
         >
 
-          <p class="text-sm">
-            {{ message.content }}
-          </p>
+          @if (editingMessageId() === message.id) {
 
-          <div class="flex items-center justify-end gap-2 mt-1">
+            <div class="space-y-2 min-w-[220px]">
+              <input
+                type="text"
+                aria-label="Edit message text"
+                [ngModel]="editDraft()"
+                (ngModelChange)="editDraft.set($event)"
+                (keydown)="handleEditKeydown($event, message)"
+                [disabled]="isSavingEdit()"
+                class="w-full rounded-lg bg-white/95 text-slate-900
+                       px-3 py-1.5 text-sm outline-none
+                       focus:ring-2 focus:ring-violet-300"
+              />
 
-            <span class="text-xs opacity-70">
-              {{ message.createdAt | relativeTime }}
-            </span>
+              @if (editError()) {
+                <p class="text-xs text-red-200">
+                  {{ editError() }}
+                </p>
+              }
 
-            @if (message.sender === 'me') {
+              <div class="flex items-center justify-end gap-1">
+                <button
+                  type="button"
+                  title="Cancel edit"
+                  aria-label="Cancel edit"
+                  (click)="cancelEdit()"
+                  [disabled]="isSavingEdit()"
+                  class="p-1 rounded-md bg-white/15 hover:bg-white/25
+                         text-white transition-colors"
+                >
+                  <svg lucideX [size]="14" [strokeWidth]="2"></svg>
+                </button>
 
-              <span
-                class="text-xs font-semibold"
-                [class.text-violet-200]="message.status !== 'read'"
-                [class.text-white]="message.status === 'read'"
-                [attr.aria-label]="'Message ' + message.status"
-              >
-                {{ message.status === 'sent' ? '✓' : '✓✓' }}
+                <button
+                  type="button"
+                  title="Save edit"
+                  aria-label="Save edit"
+                  (click)="saveEdit(message)"
+                  [disabled]="isSavingEdit()"
+                  class="p-1 rounded-md bg-white text-violet-700
+                         hover:bg-violet-50 transition-colors
+                         disabled:opacity-60"
+                >
+                  <svg lucideCheck [size]="14" [strokeWidth]="2"></svg>
+                </button>
+              </div>
+            </div>
+
+          } @else {
+
+            <p class="text-sm whitespace-pre-wrap break-words">
+              {{ message.content }}
+            </p>
+
+            <div class="flex items-center justify-end gap-2 mt-1">
+
+              @if (message.edited) {
+                <span class="text-[11px] italic opacity-75">
+                  edited
+                </span>
+              }
+
+              <span class="text-xs opacity-70">
+                {{ message.createdAt | relativeTime }}
               </span>
 
-            }
+              @if (message.sender === 'me') {
 
-          </div>
+                <span
+                  class="text-xs font-semibold"
+                  [class.text-violet-200]="message.status !== 'read'"
+                  [class.text-sky-300]="message.status === 'read'"
+                  [title]="'Message ' + message.status"
+                  [attr.aria-label]="'Message ' + message.status"
+                >
+                  {{ message.status === 'sent' ? '✓' : '✓✓' }}
+                </span>
+
+              }
+
+            </div>
+
+          }
 
         </div>
 

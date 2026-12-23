@@ -6,6 +6,7 @@ import {
   computed,
   effect
 } from '@angular/core';
+import { Observable, tap } from 'rxjs';
 
 import { Api } from '../../../core/services/api';
 import { AuthService } from '../../../core/services/auth';
@@ -17,7 +18,10 @@ import {
   Message,
   MessageResponse,
   MessagePageResponse,
-  IncomingChatMessage
+  IncomingChatMessage,
+  MessageSocketEvent,
+  MessageReceiptEvent,
+  MessageStatus
 } from '../models/chat.models';
 
 @Injectable({
@@ -29,8 +33,7 @@ export class ChatService {
   private readonly authService = inject(AuthService);
   private readonly websocket = inject(Websocket);
 
-  private _conversations = signal<Conversation[]>([]);
-
+  private readonly _conversations = signal<Conversation[]>([]);
   readonly conversations = this._conversations.asReadonly();
 
   readonly selectedConversationId = signal<string | null>(null);
@@ -42,11 +45,32 @@ export class ChatService {
     ) ?? null
   );
 
+  private readonly readAckSent = new Set<string>();
+  private loadedForUserId: number | null = null;
+
   constructor() {
 
-    this.loadConversations();
+    // Load or reset conversations whenever authenticated user changes.
+    effect(() => {
+      const currentUserId = this.authService.currentUser()?.id ?? null;
 
-    // Load history and subscribe to real-time messages
+      if (currentUserId === null) {
+        this.loadedForUserId = null;
+        this._conversations.set([]);
+        this.selectedConversationId.set(null);
+        this.readAckSent.clear();
+        return;
+      }
+
+      if (this.loadedForUserId !== currentUserId) {
+        this.loadedForUserId = currentUserId;
+        this.readAckSent.clear();
+        this.selectedConversationId.set(null);
+        this.loadConversations();
+      }
+    });
+
+    // Load history and subscribe to real-time events
     // whenever the selected conversation changes.
     effect((onCleanup) => {
 
@@ -57,17 +81,11 @@ export class ChatService {
         return;
       }
 
-      // Subscribe to incoming messages.
-      const stopWatching = this.websocket.watchMessages(
+      // Subscribe to incoming typed conversation events.
+      const stopWatching = this.websocket.watchConversationEvents(
         `/topic/conversations/${conversationId}`,
-        (message: IncomingChatMessage) => {
-
-          this.handleIncomingMessage(message, currentUserId);
-
-          // Acknowledge delivery only for messages from other users.
-          if (message.senderId !== currentUserId) {
-            this.acknowledgeDelivery(message.id);
-          }
+        (event: MessageSocketEvent) => {
+          this.handleSocketEvent(event, currentUserId);
         }
       );
 
@@ -84,10 +102,13 @@ export class ChatService {
                 this.mapMessage(message, currentUserId)
               );
 
-            // Acknowledge previously received messages as well.
+            // Acknowledge read (and delivered) for messages from other users.
             response.content.forEach(message => {
-              if (message.senderId !== currentUserId) {
-                this.acknowledgeDelivery(message.id);
+              if (
+                message.senderId !== currentUserId &&
+                message.status !== 'read'
+              ) {
+                this.acknowledgeRead(message.id);
               }
             });
 
@@ -101,8 +122,22 @@ export class ChatService {
                 // Merge history with messages received while loading.
                 const messageMap = new Map<string, Message>();
 
-                [...history, ...conversation.messages].forEach(message => {
+                history.forEach(message => {
                   messageMap.set(message.id, message);
+                });
+
+                conversation.messages.forEach(message => {
+                  const existing = messageMap.get(message.id);
+                  if (!existing) {
+                    messageMap.set(message.id, message);
+                  } else {
+                    // Keep the freshest content and highest receipt status.
+                    messageMap.set(message.id, {
+                      ...existing,
+                      ...message,
+                      status: this.pickHigherStatus(existing.status, message.status)
+                    });
+                  }
                 });
 
                 const messages = Array.from(messageMap.values())
@@ -178,11 +213,43 @@ export class ChatService {
       });
   }
 
+  // Edit an existing message via REST (server broadcasts MESSAGE_UPDATED).
+  editMessage(messageId: string, content: string): Observable<MessageResponse> {
+    const currentUserId = this.authService.currentUser()?.id;
+
+    return this.api.put<MessageResponse>(`messages/${messageId}`, {
+      content: content.trim()
+    }).pipe(
+      tap(response => {
+        if (currentUserId != null) {
+          this.applyUpdatedMessage(response, currentUserId);
+        }
+      })
+    );
+  }
+
+  // Delete an existing message via REST (server broadcasts MESSAGE_DELETED).
+  deleteMessage(messageId: string): Observable<void> {
+    const conversationId = this.selectedConversationId();
+
+    return this.api.delete<void>(`messages/${messageId}`).pipe(
+      tap(() => {
+        if (conversationId) {
+          this.removeMessage(conversationId, messageId);
+        }
+      })
+    );
+  }
+
   // Convert backend message to frontend message model.
   private mapMessage(
     message: MessageResponse | IncomingChatMessage,
     currentUserId: number
   ): Message {
+
+    const defaultStatus: MessageStatus = message.senderId === currentUserId
+      ? 'sent'
+      : 'delivered';
 
     return {
       id: String(message.id),
@@ -191,25 +258,66 @@ export class ChatService {
         ? 'me'
         : 'other',
       createdAt: new Date(message.createdAt),
-      status: message.senderId === currentUserId
-        ? 'sent'
-        : 'delivered',
+      status: message.status ?? defaultStatus,
       senderId: message.senderId,
       senderName: message.senderName,
       senderProfilePicture: message.senderProfilePicture,
       updatedAt: new Date(message.updatedAt),
+      edited: message.edited ?? false,
       deleted: message.deleted
     };
   }
 
-  // Handle incoming WebSocket messages.
+  // Dispatch incoming STOMP conversation events.
+  private handleSocketEvent(
+    event: MessageSocketEvent,
+    currentUserId: number
+  ): void {
+    switch (event.type) {
+      case 'MESSAGE_CREATED':
+        if (event.message) {
+          this.handleIncomingMessage(event.message, currentUserId);
+
+          if (
+            event.message.senderId !== currentUserId &&
+            String(event.message.conversationId) === this.selectedConversationId()
+          ) {
+            this.acknowledgeRead(event.message.id);
+          }
+        }
+        break;
+
+      case 'MESSAGE_UPDATED':
+        if (event.message) {
+          this.applyUpdatedMessage(event.message, currentUserId);
+        }
+        break;
+
+      case 'MESSAGE_DELETED':
+        if (event.message) {
+          this.removeMessage(
+            String(event.message.conversationId),
+            String(event.message.id)
+          );
+        }
+        break;
+
+      case 'MESSAGE_DELIVERED':
+      case 'MESSAGE_READ':
+        if (event.receipt) {
+          this.applyReceiptUpdate(event.receipt);
+        }
+        break;
+    }
+  }
+
+  // Handle incoming MESSAGE_CREATED event.
   private handleIncomingMessage(
     message: IncomingChatMessage,
     currentUserId: number
   ): void {
 
     const conversationId = String(message.conversationId);
-
     const newMessage = this.mapMessage(message, currentUserId);
 
     this._conversations.update(conversations =>
@@ -242,19 +350,154 @@ export class ChatService {
     );
   }
 
-  // Send delivery acknowledgement to backend.
-  private acknowledgeDelivery(messageId: number): void {
+  // Apply MESSAGE_UPDATED event or REST edit response.
+  private applyUpdatedMessage(
+    message: MessageResponse | IncomingChatMessage,
+    currentUserId: number
+  ): void {
+    const conversationId = String(message.conversationId);
+    const updated = this.mapMessage(message, currentUserId);
+
+    this._conversations.update(conversations =>
+      conversations.map(conversation => {
+        if (conversation.id !== conversationId) {
+          return conversation;
+        }
+
+        const index = conversation.messages.findIndex(
+          existing => existing.id === updated.id
+        );
+
+        if (index === -1) {
+          return conversation;
+        }
+
+        const existing = conversation.messages[index];
+        const messages = [...conversation.messages];
+        messages[index] = {
+          ...existing,
+          ...updated,
+          status: this.pickHigherStatus(existing.status, updated.status)
+        };
+
+        const lastMessage = messages[messages.length - 1];
+
+        return {
+          ...conversation,
+          messages,
+          lastMessage: lastMessage.content,
+          updatedAt: conversation.updatedAt
+        };
+      })
+    );
+  }
+
+  // Remove message on MESSAGE_DELETED event or REST delete response.
+  private removeMessage(conversationId: string, messageId: string): void {
+    this._conversations.update(conversations =>
+      conversations.map(conversation => {
+        if (conversation.id !== conversationId) {
+          return conversation;
+        }
+
+        const messages = conversation.messages.filter(
+          existing => existing.id !== messageId
+        );
+
+        if (messages.length === conversation.messages.length) {
+          return conversation;
+        }
+
+        return {
+          ...conversation,
+          messages,
+          lastMessage: messages.length > 0
+            ? messages[messages.length - 1].content
+            : '',
+          updatedAt: messages.length > 0
+            ? messages[messages.length - 1].createdAt
+            : conversation.updatedAt
+        };
+      })
+    );
+  }
+
+  // Apply MESSAGE_DELIVERED / MESSAGE_READ receipt updates without downgrading status.
+  private applyReceiptUpdate(receipt: MessageReceiptEvent): void {
+    const conversationId = String(receipt.conversationId);
+    const messageId = String(receipt.messageId);
+
+    this._conversations.update(conversations =>
+      conversations.map(conversation => {
+        if (conversation.id !== conversationId) {
+          return conversation;
+        }
+
+        let changed = false;
+        const messages = conversation.messages.map(message => {
+          if (message.id !== messageId) {
+            return message;
+          }
+
+          const nextStatus = this.pickHigherStatus(message.status, receipt.status);
+          if (nextStatus === message.status) {
+            return message;
+          }
+
+          changed = true;
+          return {
+            ...message,
+            status: nextStatus
+          };
+        });
+
+        return changed ? { ...conversation, messages } : conversation;
+      })
+    );
+  }
+
+  private pickHigherStatus(
+    current: MessageStatus,
+    incoming: MessageStatus
+  ): MessageStatus {
+    const rank: Record<MessageStatus, number> = {
+      sent: 0,
+      delivered: 1,
+      read: 2
+    };
+
+    return rank[incoming] > rank[current] ? incoming : current;
+  }
+
+  // Send read (and delivery) acknowledgement to backend once per message.
+  private acknowledgeRead(messageId: number): void {
+    const key = String(messageId);
+    if (this.readAckSent.has(key)) {
+      return;
+    }
 
     const sent = this.websocket.send(
-      `/app/messages/${messageId}/delivered`,
+      `/app/messages/${messageId}/read`,
       {}
     );
 
-    if (!sent) {
-      console.warn(
-        `Delivery acknowledgement could not be sent for message ${messageId}`
-      );
+    if (sent) {
+      this.readAckSent.add(key);
+      return;
     }
+
+    // Fallback to REST when WebSocket isn't connected yet so receipts still persist.
+    this.api.put<void>(`messages/${messageId}/read`, {}).subscribe({
+      next: () => {
+        this.readAckSent.add(key);
+      },
+      error: (error) => {
+        console.warn(
+          `Read acknowledgement failed for message ${messageId}:`,
+          error
+        );
+      }
+    });
   }
 
   // Generate initials from conversation name.
