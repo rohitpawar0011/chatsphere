@@ -1,1 +1,13 @@
-<p>avatar works!</p>
+@if (imageUrl(); as src) {
+  <img
+    [src]="src"
+    [alt]="name() || 'User avatar'"
+    [class]="sizeClass() + ' rounded-full object-cover shrink-0 border border-slate-200'"
+  />
+} @else {
+  <span
+    [class]="sizeClass() + ' rounded-full bg-violet-600 text-white flex items-center justify-center font-semibold shrink-0'"
+  >
+    {{ initials() }}
+  </span>
+}
