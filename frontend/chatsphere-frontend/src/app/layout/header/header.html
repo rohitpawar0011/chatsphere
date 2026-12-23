@@ -20,10 +20,9 @@
       [matMenuTriggerFor]="notificationMenu"
       class="relative min-w-10"
       aria-label="Notifications"
-      mat-button (click)="testNotification()"
     >
 
-      <span class="text-xl">🔔</span>
+      <svg lucideBell [size]="20" [strokeWidth]="2" class="text-slate-700"></svg>
 
       @if (notificationService.unreadCount() > 0) {
         <span
@@ -40,7 +39,7 @@
     <!-- Notification Menu -->
     <mat-menu #notificationMenu="matMenu">
 
-      <div class="w-72 sm:w-80 p-3">
+      <div class="w-72 sm:w-80 p-3" (click)="$event.stopPropagation()">
 
         <div class="flex items-center justify-between mb-3">
 
@@ -85,7 +84,7 @@
               class="p-3 mb-2 rounded-lg cursor-pointer"
               [class.bg-violet-50]="!notification.read"
               [class.bg-slate-50]="notification.read"
-              (click)="markAsRead(notification.id)"
+              (click)="openNotification(notification)"
             >
 
               <p class="text-sm font-semibold text-slate-800">
@@ -123,16 +122,14 @@
       class="flex items-center gap-2"
     >
 
-      <span
-        class="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-violet-600
-               text-white flex items-center justify-center
-               font-semibold text-sm sm:text-base"
-      >
-        RP
-      </span>
+      <app-avatar
+        [name]="authService.currentUser()?.displayName || ''"
+        [imageUrl]="authService.currentUser()?.profilePicture"
+        sizeClass="w-8 h-8 sm:w-9 sm:h-9 text-sm"
+      />
 
-      <span class="hidden sm:inline text-slate-700">
-        Rohit
+      <span class="hidden sm:inline text-slate-700 ml-2">
+        {{ authService.currentUser()?.displayName || 'Account' }}
       </span>
 
     </button>
@@ -140,7 +137,7 @@
     <!-- User Menu -->
     <mat-menu #userMenu="matMenu">
 
-      <button mat-menu-item>
+      <button mat-menu-item (click)="goToProfile()">
         Profile
       </button>
 

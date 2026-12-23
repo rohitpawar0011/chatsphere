@@ -1,14 +1,17 @@
 import { Component, inject } from '@angular/core';
 import { DatePipe } from '@angular/common';
+import { Router } from '@angular/router';
 
 import { MatButtonModule } from '@angular/material/button';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatDialogModule, MatDialog } from '@angular/material/dialog';
+import { LucideBell } from '@lucide/angular';
 
 import { ConfirmationDialog } from '../../shared/components/confirmation-dialog/confirmation-dialog';
-import { Notification } from '../../core/services/notification';
-import { Router } from '@angular/router';
+import { Avatar } from '../../shared/components/avatar/avatar';
+import { AppNotification, Notification } from '../../core/services/notification';
 import { AuthService } from '../../core/services/auth';
+import { ChatService } from '../../features/chat/services/chat';
 
 @Component({
   selector: 'app-header',
@@ -17,7 +20,9 @@ import { AuthService } from '../../core/services/auth';
     DatePipe,
     MatButtonModule,
     MatMenuModule,
-    MatDialogModule
+    MatDialogModule,
+    LucideBell,
+    Avatar
   ],
   templateUrl: './header.html',
   styleUrl: './header.css'
@@ -25,14 +30,18 @@ import { AuthService } from '../../core/services/auth';
 export class Header {
 
   private readonly dialog = inject(MatDialog);
-
   protected readonly notificationService = inject(Notification);
-
-  private readonly authService = inject(AuthService);
+  protected readonly authService = inject(AuthService);
+  private readonly chatService = inject(ChatService);
   private readonly router = inject(Router);
 
-  markAsRead(id: string): void {
-    this.notificationService.markAsRead(id);
+  openNotification(notification: AppNotification): void {
+    this.notificationService.markAsRead(notification.id);
+
+    if (notification.conversationId != null) {
+      this.chatService.selectConversation(String(notification.conversationId));
+      void this.router.navigate(['/chat']);
+    }
   }
 
   markAllAsRead(): void {
@@ -41,6 +50,10 @@ export class Header {
 
   clearNotifications(): void {
     this.notificationService.clearAll();
+  }
+
+  goToProfile(): void {
+    void this.router.navigate(['/profile']);
   }
 
   logout(): void {
@@ -56,20 +69,11 @@ export class Header {
     });
 
     dialogRef.afterClosed().subscribe(result => {
-
       if (result === true) {
-      this.authService.logout();
-      this.router.navigate(['/login']);
-   }
+        this.authService.logout();
+        void this.router.navigate(['/login']);
+      }
     });
-
-  
   }
-  testNotification(): void {
-  this.notificationService.addNotification(
-    'New Message',
-    'Amit Kumar sent you a message.'
-  );
-}
 
 }
