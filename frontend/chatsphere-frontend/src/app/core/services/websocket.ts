@@ -13,12 +13,13 @@ import {
 } from './notification';
 
 import {
-  IncomingChatMessage
+  IncomingChatMessage,
+  MessageSocketEvent
 } from '../../features/chat/models/chat.models';
 
-interface MessageWatcher {
+interface DestinationWatcher {
   destination: string;
-  callback: (message: IncomingChatMessage) => void;
+  callback: (rawBody: string) => void;
   subscription?: StompSubscription;
 }
 
@@ -27,22 +28,35 @@ interface MessageWatcher {
 })
 export class Websocket {
 
-  private client!: Client;
+  private client?: Client;
 
   private readonly brokerURL = environment.websocketUrl;
 
   private readonly notificationService = inject(NotificationService);
 
-  private readonly messageWatchers = new Map<number, MessageWatcher>();
+  private readonly watchers = new Map<number, DestinationWatcher>();
 
   private watcherId = 0;
+
+  private connectedToken: string | null = null;
 
   // Connect with JWT authentication
   connect(token: string): void {
 
-    if (this.client?.active) {
+    if (this.client?.active && this.connectedToken === token) {
       return;
     }
+
+    // If token changed (e.g. email updated), recycle connection while preserving watchers.
+    if (this.client?.active) {
+      this.watchers.forEach(watcher => {
+        watcher.subscription?.unsubscribe();
+        watcher.subscription = undefined;
+      });
+      void this.client.deactivate();
+    }
+
+    this.connectedToken = token;
 
     this.client = new Client({
       brokerURL: this.brokerURL,
@@ -54,10 +68,8 @@ export class Websocket {
       reconnectDelay: 5000,
 
       onConnect: () => {
-        console.log('WebSocket connected successfully');
-
-        // Restore active message subscriptions after connection/reconnection.
-        this.messageWatchers.forEach(watcher => {
+        // Restore active subscriptions after connection/reconnection.
+        this.watchers.forEach(watcher => {
           this.subscribeWatcher(watcher);
         });
       },
@@ -92,7 +104,21 @@ export class Websocket {
     );
   }
 
-  // Subscribe to notifications
+  // Subscribe to notifications (reconnect-safe)
+  watchNotifications(
+    destination = '/user/queue/notifications'
+  ): () => void {
+    return this.watchDestination(destination, (body) => {
+      try {
+        const notification: IncomingNotification = JSON.parse(body);
+        this.notificationService.addIncomingNotification(notification);
+      } catch (error) {
+        console.error('Invalid notification message:', error);
+      }
+    });
+  }
+
+  // Subscribe to notifications immediately
   subscribeToNotifications(
     destination: string
   ): StompSubscription | undefined {
@@ -126,21 +152,50 @@ export class Websocket {
     });
   }
 
-  // Subscribe to messages whenever the connection is available.
+  // Subscribe to typed conversation events whenever the connection is available.
   // Automatically restores the subscription after reconnection.
+  watchConversationEvents(
+    destination: string,
+    callback: (event: MessageSocketEvent) => void
+  ): () => void {
+    return this.watchDestination(destination, (body) => {
+      try {
+        const event: MessageSocketEvent = JSON.parse(body);
+        callback(event);
+      } catch (error) {
+        console.error('Invalid conversation event:', error);
+      }
+    });
+  }
+
+  // Kept for compatibility with callers expecting plain message payloads.
   watchMessages(
     destination: string,
     callback: (message: IncomingChatMessage) => void
   ): () => void {
+    return this.watchDestination(destination, (body) => {
+      try {
+        const data: IncomingChatMessage = JSON.parse(body);
+        callback(data);
+      } catch (error) {
+        console.error('Invalid chat message:', error);
+      }
+    });
+  }
+
+  private watchDestination(
+    destination: string,
+    callback: (rawBody: string) => void
+  ): () => void {
 
     const id = ++this.watcherId;
 
-    const watcher: MessageWatcher = {
+    const watcher: DestinationWatcher = {
       destination,
       callback
     };
 
-    this.messageWatchers.set(id, watcher);
+    this.watchers.set(id, watcher);
 
     if (this.client?.connected) {
       this.subscribeWatcher(watcher);
@@ -149,28 +204,20 @@ export class Websocket {
     // Return cleanup function.
     return () => {
       watcher.subscription?.unsubscribe();
-      this.messageWatchers.delete(id);
+      this.watchers.delete(id);
     };
   }
 
-  // Create an individual message subscription
-  private subscribeWatcher(watcher: MessageWatcher): void {
+  private subscribeWatcher(watcher: DestinationWatcher): void {
 
     if (!this.client?.connected) {
       return;
     }
 
+    watcher.subscription?.unsubscribe();
     watcher.subscription = this.client.subscribe(
       watcher.destination,
-      message => {
-        try {
-          const data: IncomingChatMessage = JSON.parse(message.body);
-          watcher.callback(data);
-
-        } catch (error) {
-          console.error('Invalid chat message:', error);
-        }
-      }
+      message => watcher.callback(message.body)
     );
   }
 
@@ -178,7 +225,6 @@ export class Websocket {
   send(destination: string, body: unknown): boolean {
 
     if (!this.client?.connected) {
-      console.error('WebSocket is not connected');
       return false;
     }
 
@@ -193,11 +239,12 @@ export class Websocket {
   // Disconnect
   disconnect(): void {
 
-    this.messageWatchers.forEach(watcher => {
+    this.watchers.forEach(watcher => {
       watcher.subscription?.unsubscribe();
     });
 
-    this.messageWatchers.clear();
+    this.watchers.clear();
+    this.connectedToken = null;
 
     if (this.client?.active) {
       void this.client.deactivate();
