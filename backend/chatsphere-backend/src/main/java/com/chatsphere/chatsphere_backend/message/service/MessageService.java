@@ -5,6 +5,7 @@ import com.chatsphere.chatsphere_backend.conversation.entity.Conversation;
 import com.chatsphere.chatsphere_backend.conversation.entity.ConversationMember;
 import com.chatsphere.chatsphere_backend.conversation.repository.ConversationMemberRepository;
 import com.chatsphere.chatsphere_backend.conversation.repository.ConversationRepository;
+import com.chatsphere.chatsphere_backend.message.dto.MessageReceiptResponse;
 import com.chatsphere.chatsphere_backend.message.dto.MessageResponse;
 import com.chatsphere.chatsphere_backend.message.entity.Message;
 import com.chatsphere.chatsphere_backend.message.entity.MessageReceipt;
@@ -24,6 +25,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 @Service
 @RequiredArgsConstructor
@@ -88,7 +90,11 @@ public class MessageService {
     }
 
     // Mark a message as delivered for its intended recipient.
-    public void acknowledgeDelivery(String userEmail, Long messageId) {
+    // Returns empty when already delivered to avoid duplicate broadcasts.
+    public Optional<MessageReceiptResponse> acknowledgeDelivery(
+            String userEmail,
+            Long messageId
+    ) {
 
         User recipient = getUserByEmail(userEmail);
 
@@ -102,10 +108,81 @@ public class MessageService {
                         "You are not an authorized recipient of this message"
                 ));
 
-        if (receipt.getDeliveredAt() == null) {
-            receipt.setDeliveredAt(LocalDateTime.now());
-            messageReceiptRepository.save(receipt);
+        if (receipt.getDeliveredAt() != null) {
+            return Optional.empty();
         }
+
+        receipt.setDeliveredAt(LocalDateTime.now());
+        messageReceiptRepository.save(receipt);
+
+        Message message = receipt.getMessage();
+        String status = computeStatus(message.getId());
+
+        return Optional.of(MessageReceiptResponse.builder()
+                .messageId(message.getId())
+                .conversationId(message.getConversation().getId())
+                .recipientId(recipient.getId())
+                .status(status)
+                .deliveredAt(receipt.getDeliveredAt())
+                .readAt(receipt.getReadAt())
+                .build());
+    }
+
+    // Mark a message as read (and delivered if not yet set) for its intended recipient.
+    // Returns empty when already read to avoid duplicate broadcasts.
+    public Optional<MessageReceiptResponse> acknowledgeRead(
+            String userEmail,
+            Long messageId
+    ) {
+
+        User recipient = getUserByEmail(userEmail);
+
+        MessageReceipt receipt = messageReceiptRepository
+                .findByMessageIdAndRecipientId(
+                        messageId,
+                        recipient.getId()
+                )
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.FORBIDDEN,
+                        "You are not an authorized recipient of this message"
+                ));
+
+        if (receipt.getReadAt() != null) {
+            return Optional.empty();
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+
+        if (receipt.getDeliveredAt() == null) {
+            receipt.setDeliveredAt(now);
+        }
+
+        receipt.setReadAt(now);
+        messageReceiptRepository.save(receipt);
+
+        Message message = receipt.getMessage();
+        Long conversationId = message.getConversation().getId();
+
+        conversationMemberRepository
+                .findByConversationIdAndUserId(conversationId, recipient.getId())
+                .ifPresent(member -> {
+                    if (member.getLastReadAt() == null ||
+                            message.getCreatedAt().isAfter(member.getLastReadAt())) {
+                        member.setLastReadAt(message.getCreatedAt());
+                        conversationMemberRepository.save(member);
+                    }
+                });
+
+        String status = computeStatus(message.getId());
+
+        return Optional.of(MessageReceiptResponse.builder()
+                .messageId(message.getId())
+                .conversationId(conversationId)
+                .recipientId(recipient.getId())
+                .status(status)
+                .deliveredAt(receipt.getDeliveredAt())
+                .readAt(receipt.getReadAt())
+                .build());
     }
 
     @Transactional(readOnly = true)
@@ -158,10 +235,10 @@ public class MessageService {
 
         message.setContent(content.trim());
 
-        return toResponse(messageRepository.save(message));
+        return toResponse(messageRepository.saveAndFlush(message));
     }
 
-    public void deleteMessage(String userEmail, Long messageId) {
+    public MessageResponse deleteMessage(String userEmail, Long messageId) {
 
         User user = getUserByEmail(userEmail);
 
@@ -175,8 +252,22 @@ public class MessageService {
 
         if (!message.isDeleted()) {
             message.setDeleted(true);
-            messageRepository.save(message);
+            message = messageRepository.saveAndFlush(message);
         }
+
+        return MessageResponse.builder()
+                .id(message.getId())
+                .content("")
+                .senderId(message.getSender().getId())
+                .senderName(message.getSender().getDisplayName())
+                .senderProfilePicture(message.getSender().getProfilePicture())
+                .conversationId(message.getConversation().getId())
+                .createdAt(message.getCreatedAt())
+                .updatedAt(message.getUpdatedAt())
+                .edited(false)
+                .deleted(true)
+                .status(computeStatus(message.getId()))
+                .build();
     }
 
     private void checkMembership(Long conversationId, Long userId) {
@@ -214,7 +305,33 @@ public class MessageService {
                 ));
     }
 
+    private String computeStatus(Long messageId) {
+        List<MessageReceipt> receipts =
+                messageReceiptRepository.findByMessageId(messageId);
+
+        if (receipts.isEmpty()) {
+            return "sent";
+        }
+
+        boolean allRead = receipts.stream()
+                .allMatch(receipt -> receipt.getReadAt() != null);
+        if (allRead) {
+            return "read";
+        }
+
+        boolean allDelivered = receipts.stream()
+                .allMatch(receipt -> receipt.getDeliveredAt() != null);
+        if (allDelivered) {
+            return "delivered";
+        }
+
+        return "sent";
+    }
+
     private MessageResponse toResponse(Message message) {
+        boolean edited = message.getUpdatedAt() != null &&
+                message.getCreatedAt() != null &&
+                message.getUpdatedAt().isAfter(message.getCreatedAt());
 
         return MessageResponse.builder()
                 .id(message.getId())
@@ -225,7 +342,9 @@ public class MessageService {
                 .conversationId(message.getConversation().getId())
                 .createdAt(message.getCreatedAt())
                 .updatedAt(message.getUpdatedAt())
+                .edited(edited)
                 .deleted(message.isDeleted())
+                .status(computeStatus(message.getId()))
                 .build();
     }
 }

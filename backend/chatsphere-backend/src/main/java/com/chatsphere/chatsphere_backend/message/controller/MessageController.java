@@ -1,10 +1,13 @@
 
 package com.chatsphere.chatsphere_backend.message.controller;
 
+import com.chatsphere.chatsphere_backend.message.dto.MessageEventType;
 import com.chatsphere.chatsphere_backend.message.dto.MessageResponse;
+import com.chatsphere.chatsphere_backend.message.dto.MessageSocketEvent;
 import com.chatsphere.chatsphere_backend.message.dto.SendMessageRequest;
 import com.chatsphere.chatsphere_backend.message.dto.UpdateMessageRequest;
 import com.chatsphere.chatsphere_backend.message.service.MessageService;
+import com.chatsphere.chatsphere_backend.notification.service.NotificationService;
 
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -12,6 +15,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
@@ -21,6 +25,8 @@ import org.springframework.web.bind.annotation.*;
 public class MessageController {
 
     private final MessageService messageService;
+    private final NotificationService notificationService;
+    private final SimpMessagingTemplate messagingTemplate;
 
     // Send a message
     @PostMapping
@@ -33,6 +39,16 @@ public class MessageController {
                 request.getConversationId(),
                 request.getContent()
         );
+
+        messagingTemplate.convertAndSend(
+                "/topic/conversations/" + response.getConversationId(),
+                MessageSocketEvent.ofMessage(
+                        MessageEventType.MESSAGE_CREATED,
+                        response
+                )
+        );
+
+        notificationService.notifyNewMessage(response);
 
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
@@ -69,6 +85,14 @@ public class MessageController {
                 request.getContent()
         );
 
+        messagingTemplate.convertAndSend(
+                "/topic/conversations/" + response.getConversationId(),
+                MessageSocketEvent.ofMessage(
+                        MessageEventType.MESSAGE_UPDATED,
+                        response
+                )
+        );
+
         return ResponseEntity.ok(response);
     }
 
@@ -78,9 +102,61 @@ public class MessageController {
             @PathVariable Long messageId,
             Authentication authentication
     ) {
-        messageService.deleteMessage(
+        MessageResponse response = messageService.deleteMessage(
                 authentication.getName(),
                 messageId
+        );
+
+        messagingTemplate.convertAndSend(
+                "/topic/conversations/" + response.getConversationId(),
+                MessageSocketEvent.ofMessage(
+                        MessageEventType.MESSAGE_DELETED,
+                        response
+                )
+        );
+
+        return ResponseEntity.noContent().build();
+    }
+
+    // Mark a message as delivered for the authenticated recipient
+    @PutMapping("/{messageId}/delivered")
+    public ResponseEntity<Void> acknowledgeDelivery(
+            @PathVariable Long messageId,
+            Authentication authentication
+    ) {
+        messageService.acknowledgeDelivery(
+                authentication.getName(),
+                messageId
+        ).ifPresent(receipt ->
+                messagingTemplate.convertAndSend(
+                        "/topic/conversations/" + receipt.getConversationId(),
+                        MessageSocketEvent.ofReceipt(
+                                MessageEventType.MESSAGE_DELIVERED,
+                                receipt
+                        )
+                )
+        );
+
+        return ResponseEntity.noContent().build();
+    }
+
+    // Mark a message as read for the authenticated recipient
+    @PutMapping("/{messageId}/read")
+    public ResponseEntity<Void> acknowledgeRead(
+            @PathVariable Long messageId,
+            Authentication authentication
+    ) {
+        messageService.acknowledgeRead(
+                authentication.getName(),
+                messageId
+        ).ifPresent(receipt ->
+                messagingTemplate.convertAndSend(
+                        "/topic/conversations/" + receipt.getConversationId(),
+                        MessageSocketEvent.ofReceipt(
+                                MessageEventType.MESSAGE_READ,
+                                receipt
+                        )
+                )
         );
 
         return ResponseEntity.noContent().build();

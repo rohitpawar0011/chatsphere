@@ -1,9 +1,12 @@
 
 package com.chatsphere.chatsphere_backend.websocket;
 
+import com.chatsphere.chatsphere_backend.message.dto.MessageEventType;
 import com.chatsphere.chatsphere_backend.message.dto.MessageResponse;
+import com.chatsphere.chatsphere_backend.message.dto.MessageSocketEvent;
 import com.chatsphere.chatsphere_backend.message.dto.SendMessageRequest;
 import com.chatsphere.chatsphere_backend.message.service.MessageService;
+import com.chatsphere.chatsphere_backend.notification.service.NotificationService;
 
 import lombok.RequiredArgsConstructor;
 
@@ -21,6 +24,7 @@ import java.security.Principal;
 public class MessageWebSocketController {
 
     private final MessageService messageService;
+    private final NotificationService notificationService;
     private final SimpMessagingTemplate messagingTemplate;
 
     // Send a new message.
@@ -54,8 +58,13 @@ public class MessageWebSocketController {
 
         messagingTemplate.convertAndSend(
                 "/topic/conversations/" + conversationId,
-                response
+                MessageSocketEvent.ofMessage(
+                        MessageEventType.MESSAGE_CREATED,
+                        response
+                )
         );
+
+        notificationService.notifyNewMessage(response);
     }
 
     // Acknowledge that a recipient has received a message.
@@ -75,6 +84,42 @@ public class MessageWebSocketController {
         messageService.acknowledgeDelivery(
                 principal.getName(),
                 messageId
+        ).ifPresent(receipt ->
+                messagingTemplate.convertAndSend(
+                        "/topic/conversations/" + receipt.getConversationId(),
+                        MessageSocketEvent.ofReceipt(
+                                MessageEventType.MESSAGE_DELIVERED,
+                                receipt
+                        )
+                )
+        );
+    }
+
+    // Acknowledge that a recipient has read a message.
+    @MessageMapping("/messages/{messageId}/read")
+    public void acknowledgeRead(
+            @DestinationVariable Long messageId,
+            Principal principal
+    ) {
+
+        if (principal == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED,
+                    "Authentication required"
+            );
+        }
+
+        messageService.acknowledgeRead(
+                principal.getName(),
+                messageId
+        ).ifPresent(receipt ->
+                messagingTemplate.convertAndSend(
+                        "/topic/conversations/" + receipt.getConversationId(),
+                        MessageSocketEvent.ofReceipt(
+                                MessageEventType.MESSAGE_READ,
+                                receipt
+                        )
+                )
         );
     }
 }

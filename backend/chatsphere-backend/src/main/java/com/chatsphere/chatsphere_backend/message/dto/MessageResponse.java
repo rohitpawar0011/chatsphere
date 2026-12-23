@@ -26,5 +26,9 @@ public class MessageResponse {
 
     private LocalDateTime updatedAt;
 
+    private boolean edited;
+
     private boolean deleted;
+
+    private String status;
 }

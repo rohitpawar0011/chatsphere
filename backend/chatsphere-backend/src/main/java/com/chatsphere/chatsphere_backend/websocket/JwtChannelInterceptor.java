@@ -104,15 +104,22 @@ public class JwtChannelInterceptor implements ChannelInterceptor {
                             "/app/messages/\\d+/delivered"
                     );
 
+            boolean isReadAcknowledgementDestination =
+                    destination != null &&
+                    destination.matches(
+                            "/app/messages/\\d+/read"
+                    );
+
             if (!isMessageDestination &&
-                    !isDeliveryAcknowledgementDestination) {
+                    !isDeliveryAcknowledgementDestination &&
+                    !isReadAcknowledgementDestination) {
                 throw new AccessDeniedException(
                         "Send destination not allowed"
                 );
             }
         }
 
-        // Allow subscriptions only to conversation topics the user belongs to.
+        // Allow subscriptions only to authorized conversation topics or user notifications.
         if (StompCommand.SUBSCRIBE.equals(accessor.getCommand())) {
 
             Principal principal = accessor.getUser();
@@ -124,6 +131,10 @@ public class JwtChannelInterceptor implements ChannelInterceptor {
             }
 
             String destination = accessor.getDestination();
+
+            if ("/user/queue/notifications".equals(destination)) {
+                return message;
+            }
 
             if (destination == null ||
                     !destination.matches("/topic/conversations/\\d+")) {
