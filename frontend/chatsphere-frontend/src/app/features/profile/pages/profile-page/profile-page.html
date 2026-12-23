@@ -1,1 +1,27 @@
-<p>profile-page works!</p>
+<div class="h-full overflow-y-auto bg-slate-50 p-4 sm:p-8">
+  <div class="max-w-2xl mx-auto">
+
+    <div class="flex items-center justify-between mb-6">
+      <div>
+        <h1 class="text-2xl font-bold text-slate-900">
+          Your Profile
+        </h1>
+        <p class="text-sm text-slate-500 mt-1">
+          View and update your ChatSphere account details.
+        </p>
+      </div>
+
+      <a
+        routerLink="/chat"
+        class="text-sm font-medium text-violet-600 hover:underline shrink-0"
+      >
+        ← Back to Chats
+      </a>
+    </div>
+
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8">
+      <app-profile-form />
+    </div>
+
+  </div>
+</div>

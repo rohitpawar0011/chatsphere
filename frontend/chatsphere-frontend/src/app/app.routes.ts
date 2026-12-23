@@ -43,6 +43,13 @@ export const routes: Routes = [
         loadComponent: () =>
           import('./features/chat/pages/chat-page/chat-page')
             .then(m => m.ChatPage)
+      },
+      {
+        path: 'profile',
+        canActivate: [authGuard],
+        loadComponent: () =>
+          import('./features/profile/pages/profile-page/profile-page')
+            .then(m => m.ProfilePage)
       }
     ]
   },
