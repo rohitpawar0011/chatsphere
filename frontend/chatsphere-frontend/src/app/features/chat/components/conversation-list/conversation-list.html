@@ -5,11 +5,120 @@
   <!-- Header -->
   <div class="p-5">
 
-    <h1 class="text-2xl font-bold text-slate-900">
-      Messages
-    </h1>
+    <div class="flex items-center justify-between gap-2">
+      <h1 class="text-2xl font-bold text-slate-900">
+        Messages
+      </h1>
 
-    <!-- Search -->
+      <button
+        type="button"
+        (click)="toggleNewChat()"
+        [attr.aria-label]="isNewChatOpen() ? 'Close new chat' : 'New chat'"
+        [title]="isNewChatOpen() ? 'Close new chat' : 'New chat'"
+        class="w-9 h-9 rounded-lg flex items-center justify-center
+               transition-colors"
+        [class.bg-violet-600]="isNewChatOpen()"
+        [class.text-white]="isNewChatOpen()"
+        [class.text-slate-600]="!isNewChatOpen()"
+        [class.hover:bg-violet-50]="!isNewChatOpen()"
+        [class.hover:text-violet-600]="!isNewChatOpen()"
+      >
+        @if (isNewChatOpen()) {
+          <svg lucideX [size]="18" [strokeWidth]="2"></svg>
+        } @else {
+          <svg lucideMessageSquarePlus [size]="20" [strokeWidth]="2"></svg>
+        }
+      </button>
+    </div>
+
+    <!-- New Chat User Search Panel -->
+    @if (isNewChatOpen()) {
+      <div class="mt-4 rounded-xl border border-violet-200 bg-violet-50/40 p-3">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-semibold uppercase tracking-wide text-violet-700">
+            New Chat
+          </span>
+        </div>
+
+        <div class="relative">
+          <svg
+            lucideSearch
+            [size]="16"
+            [strokeWidth]="2"
+            class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+          ></svg>
+
+          <input
+            type="text"
+            aria-label="Search users"
+            placeholder="Search by name or @username..."
+            [value]="userQuery()"
+            (input)="onUserQueryChange($any($event.target).value)"
+            (keydown)="handleUserSearchKeydown($event)"
+            class="w-full pl-9 pr-3 py-2 rounded-lg bg-white
+                   border border-slate-200 text-sm outline-none
+                   focus:ring-2 focus:ring-violet-500"
+          />
+        </div>
+
+        <!-- User Search Results -->
+        <div class="mt-2 max-h-56 overflow-y-auto">
+          @if (isSearchingUsers()) {
+            <p class="py-3 text-center text-xs text-slate-500">
+              Searching users...
+            </p>
+          } @else if (userSearchError()) {
+            <p class="py-2 px-2 text-xs text-red-600 bg-red-50 border border-red-100 rounded-lg">
+              {{ userSearchError() }}
+            </p>
+          } @else if (!userQuery().trim()) {
+            <p class="py-3 text-center text-xs text-slate-500">
+              Type a username or display name to start a chat.
+            </p>
+          } @else if (hasSearched() && userResults().length === 0) {
+            <p class="py-3 text-center text-xs text-slate-500">
+              No users found
+            </p>
+          } @else {
+            <div class="space-y-1">
+              @for (user of userResults(); track user.id) {
+                <button
+                  type="button"
+                  (click)="startChat(user)"
+                  [disabled]="startingUserId() !== null"
+                  class="w-full flex items-center gap-3 px-2.5 py-2
+                         rounded-lg text-left transition-colors
+                         hover:bg-white disabled:opacity-60"
+                >
+                  <app-avatar
+                    [name]="user.displayName"
+                    [imageUrl]="user.profilePicture"
+                    sizeClass="w-9 h-9 text-xs"
+                  />
+
+                  <div class="flex-1 min-w-0">
+                    <p class="text-sm font-semibold text-slate-900 truncate">
+                      {{ user.displayName }}
+                    </p>
+                    <p class="text-xs text-slate-500 truncate">
+                      @{{ user.username }}
+                    </p>
+                  </div>
+
+                  @if (startingUserId() === user.id) {
+                    <span class="text-[11px] text-violet-600 shrink-0">
+                      Opening...
+                    </span>
+                  }
+                </button>
+              }
+            </div>
+          }
+        </div>
+      </div>
+    }
+
+    <!-- Conversation Filter Search -->
     <input
       type="text"
       placeholder="Search conversations..."
@@ -49,18 +158,16 @@
       >
 
         <!-- Avatar -->
-        <div
-          class="w-12 h-12 rounded-full bg-violet-200
-                 flex items-center justify-center
-                 font-bold text-violet-700 shrink-0"
-        >
-          {{ conversation.initials }}
-        </div>
+        <app-avatar
+          [name]="conversation.name"
+          [imageUrl]="conversation.profilePicture"
+          sizeClass="w-12 h-12 text-sm"
+        />
 
         <!-- User Details -->
         <div class="flex-1 min-w-0">
 
-          <p class="font-semibold text-slate-900">
+          <p class="font-semibold text-slate-900 truncate">
             {{ conversation.name }}
           </p>
 
