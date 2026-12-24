@@ -6,11 +6,12 @@ import {
   computed,
   effect
 } from '@angular/core';
-import { Observable, tap } from 'rxjs';
+import { Observable, map, of, tap } from 'rxjs';
 
 import { Api } from '../../../core/services/api';
 import { AuthService } from '../../../core/services/auth';
 import { Websocket } from '../../../core/services/websocket';
+import { UserSummary } from '../../../core/models/user.model';
 
 import {
   Conversation,
@@ -183,19 +184,9 @@ export class ChatService {
       .subscribe({
         next: (response) => {
 
-          const conversations: Conversation[] = response.map(item => ({
-            id: String(item.id),
-            name: item.name,
-            initials: this.getInitials(item.name),
-            online: false,
-            lastMessage: '',
-            updatedAt: new Date(item.updatedAt),
-            unreadCount: 0,
-            messages: [],
-            type: item.type,
-            memberIds: item.memberIds,
-            profilePicture: item.profilePicture
-          }));
+          const conversations: Conversation[] = response.map(item =>
+            this.mapConversation(item)
+          );
 
           this._conversations.set(conversations);
 
@@ -211,6 +202,74 @@ export class ChatService {
           console.error('Failed to load conversations:', error);
         }
       });
+  }
+
+  // Search other users by username or display name.
+  searchUsers(query: string): Observable<UserSummary[]> {
+    const trimmed = query.trim();
+
+    if (!trimmed) {
+      return of([]);
+    }
+
+    return this.api.get<UserSummary[]>(
+      `users/search?q=${encodeURIComponent(trimmed)}`
+    );
+  }
+
+  // Start (or reopen existing) 1:1 private conversation with target user.
+  startPrivateConversation(targetUserId: number): Observable<Conversation> {
+    return this.api.post<ConversationResponse>('conversations/private', {
+      recipientUserId: targetUserId
+    }).pipe(
+      map(response => this.upsertConversation(response)),
+      tap(conversation => {
+        this.selectConversation(conversation.id);
+      })
+    );
+  }
+
+  private mapConversation(item: ConversationResponse): Conversation {
+    return {
+      id: String(item.id),
+      name: item.name,
+      initials: this.getInitials(item.name),
+      online: false,
+      lastMessage: '',
+      updatedAt: new Date(item.updatedAt),
+      unreadCount: 0,
+      messages: [],
+      type: item.type,
+      memberIds: item.memberIds,
+      profilePicture: item.profilePicture
+    };
+  }
+
+  private upsertConversation(response: ConversationResponse): Conversation {
+    const mapped = this.mapConversation(response);
+    let result = mapped;
+
+    this._conversations.update(conversations => {
+      const existing = conversations.find(c => c.id === mapped.id);
+
+      if (existing) {
+        result = {
+          ...existing,
+          name: mapped.name,
+          initials: mapped.initials,
+          memberIds: mapped.memberIds,
+          profilePicture: mapped.profilePicture
+        };
+        return [
+          result,
+          ...conversations.filter(c => c.id !== mapped.id)
+        ];
+      }
+
+      return [mapped, ...conversations];
+    });
+
+    return result;
   }
 
   // Edit an existing message via REST (server broadcasts MESSAGE_UPDATED).

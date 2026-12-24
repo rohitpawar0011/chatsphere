@@ -231,4 +231,76 @@ describe('ChatService', () => {
     expect(websocketSpy.send).toHaveBeenCalledWith('/app/messages/200/read', {});
     expect(service.selectedConversation()?.messages.length).toBe(2);
   });
+
+  it('should search users and skip backend call for blank queries', () => {
+    let blankResult: unknown[] | undefined;
+    service.searchUsers('   ').subscribe(res => (blankResult = res));
+    expect(blankResult).toEqual([]);
+
+    let results: Array<{ id: number; username: string; displayName: string; profilePicture: string | null }> = [];
+    service.searchUsers('carol').subscribe(res => (results = res));
+
+    const req = httpMock.expectOne(`${environment.apiUrl}/users/search?q=carol`);
+    expect(req.request.method).toBe('GET');
+    req.flush([
+      { id: 3, username: 'carol', displayName: 'Carol Lee', profilePicture: null }
+    ]);
+
+    expect(results.length).toBe(1);
+    expect(results[0].username).toBe('carol');
+  });
+
+  it('should start a new private conversation without duplicating existing ones', () => {
+    // Reopening existing conversation 10 should not duplicate it or drop messages.
+    service.startPrivateConversation(2).subscribe();
+    const existingReq = httpMock.expectOne(`${environment.apiUrl}/conversations/private`);
+    expect(existingReq.request.method).toBe('POST');
+    expect(existingReq.request.body).toEqual({ recipientUserId: 2 });
+    existingReq.flush({
+      id: 10,
+      name: 'Bob',
+      type: 'PRIVATE',
+      createdById: 1,
+      memberIds: [1, 2],
+      profilePicture: null,
+      createdAt: '2026-01-01T10:00:00',
+      updatedAt: '2026-01-01T10:00:00'
+    });
+
+    expect(service.conversations().length).toBe(1);
+    expect(service.selectedConversation()?.messages.length).toBe(1);
+
+    // Starting a brand-new conversation 20 should prepend and select it.
+    service.startPrivateConversation(3).subscribe();
+    const newReq = httpMock.expectOne(`${environment.apiUrl}/conversations/private`);
+    expect(newReq.request.body).toEqual({ recipientUserId: 3 });
+    newReq.flush({
+      id: 20,
+      name: 'Carol Lee',
+      type: 'PRIVATE',
+      createdById: 1,
+      memberIds: [1, 3],
+      profilePicture: null,
+      createdAt: '2026-01-01T11:00:00',
+      updatedAt: '2026-01-01T11:00:00'
+    });
+    TestBed.flushEffects();
+
+    const newMsgReq = httpMock.expectOne(
+      `${environment.apiUrl}/messages/conversation/20?page=0&size=20`
+    );
+    newMsgReq.flush({
+      content: [],
+      totalElements: 0,
+      totalPages: 0,
+      number: 0,
+      size: 20,
+      first: true,
+      last: true
+    });
+
+    expect(service.conversations().length).toBe(2);
+    expect(service.conversations()[0].id).toBe('20');
+    expect(service.selectedConversationId()).toBe('20');
+  });
 });
