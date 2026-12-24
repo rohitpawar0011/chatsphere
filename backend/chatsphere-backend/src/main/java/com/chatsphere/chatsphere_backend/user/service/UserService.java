@@ -7,12 +7,16 @@ import com.chatsphere.chatsphere_backend.user.dto.LoginResponse;
 import com.chatsphere.chatsphere_backend.user.dto.RegisterRequest;
 import com.chatsphere.chatsphere_backend.user.dto.UpdateProfileRequest;
 import com.chatsphere.chatsphere_backend.user.dto.UserResponse;
+import com.chatsphere.chatsphere_backend.user.dto.UserSearchResponse;
 import com.chatsphere.chatsphere_backend.user.entity.User;
 import com.chatsphere.chatsphere_backend.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
 
 @Service
 @RequiredArgsConstructor
@@ -120,6 +124,25 @@ public class UserService {
                 .token(token)
                 .user(toUserResponse(savedUser))
                 .build();
+    }
+
+    @Transactional(readOnly = true)
+    public List<UserSearchResponse> searchUsers(String query, Long currentUserId) {
+        if (query == null || query.isBlank()) {
+            return List.of();
+        }
+
+        String trimmed = query.trim();
+        return userRepository
+                .searchUsers(trimmed, currentUserId, PageRequest.of(0, 20))
+                .stream()
+                .map(user -> UserSearchResponse.builder()
+                        .id(user.getId())
+                        .username(user.getUsername())
+                        .displayName(user.getDisplayName())
+                        .profilePicture(user.getProfilePicture())
+                        .build())
+                .toList();
     }
 
     private UserResponse toUserResponse(User user) {
