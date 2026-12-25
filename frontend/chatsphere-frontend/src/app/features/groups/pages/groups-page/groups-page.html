@@ -1,1 +1,48 @@
-<p>groups-page works!</p>
+<div class="h-full overflow-y-auto bg-slate-50 p-4 sm:p-8">
+  <div class="max-w-4xl mx-auto">
+
+    <div class="flex flex-wrap items-center justify-between gap-4 mb-6">
+      <div>
+        <h1 class="text-2xl font-bold text-slate-900">
+          Groups
+        </h1>
+        <p class="text-sm text-slate-500 mt-1">
+          Manage your group chats and create new ones.
+        </p>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <a
+          routerLink="/chat"
+          class="text-sm font-medium text-violet-600 hover:underline shrink-0"
+        >
+          ← Back to Chats
+        </a>
+
+        <button
+          type="button"
+          (click)="openCreateModal()"
+          class="inline-flex items-center gap-2 px-4 py-2 rounded-lg
+                 bg-violet-600 text-white text-sm font-semibold
+                 hover:bg-violet-700 transition-colors"
+        >
+          <svg lucidePlus [size]="16" [strokeWidth]="2.5"></svg>
+          <span>Create Group</span>
+        </button>
+      </div>
+    </div>
+
+    <app-group-list
+      [groups]="chatService.groupConversations()"
+      (opened)="openGroupChat($event)"
+      (createRequested)="openCreateModal()"
+    />
+
+  </div>
+</div>
+
+@if (isCreateModalOpen()) {
+  <app-create-group-modal
+    (closed)="closeCreateModal()"
+  />
+}

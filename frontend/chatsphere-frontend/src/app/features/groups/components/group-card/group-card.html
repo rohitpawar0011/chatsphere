@@ -1,1 +1,29 @@
-<p>group-card works!</p>
+<button
+  type="button"
+  (click)="opened.emit(group().id)"
+  class="w-full text-left bg-white rounded-xl border border-slate-200 p-4
+         hover:border-violet-300 hover:shadow-sm transition-all
+         flex items-center gap-4"
+>
+  <app-avatar
+    [name]="group().name"
+    [imageUrl]="group().profilePicture"
+    sizeClass="w-12 h-12 text-sm"
+  />
+
+  <div class="flex-1 min-w-0">
+    <div class="flex items-center justify-between gap-2">
+      <h3 class="font-semibold text-slate-900 truncate">
+        {{ group().name }}
+      </h3>
+      <span class="text-xs text-slate-400 shrink-0">
+        {{ group().updatedAt | relativeTime }}
+      </span>
+    </div>
+
+    <div class="mt-1 flex items-center gap-1.5 text-xs text-slate-500">
+      <svg lucideUsers [size]="14" [strokeWidth]="2"></svg>
+      <span>{{ group().memberIds?.length ?? 0 }} members</span>
+    </div>
+  </div>
+</button>

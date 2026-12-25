@@ -1,1 +1,30 @@
-<p>group-list works!</p>
+@if (groups().length > 0) {
+  <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+    @for (group of groups(); track group.id) {
+      <app-group-card
+        [group]="group"
+        (opened)="opened.emit($event)"
+      />
+    }
+  </div>
+} @else {
+  <div class="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center">
+    <div class="mx-auto w-12 h-12 rounded-full bg-violet-50 text-violet-600 flex items-center justify-center mb-3">
+      <svg lucideUsers [size]="24" [strokeWidth]="2"></svg>
+    </div>
+    <h3 class="text-base font-semibold text-slate-900">
+      No groups yet
+    </h3>
+    <p class="mt-1 text-sm text-slate-500">
+      Create a group to start chatting with multiple people at once.
+    </p>
+    <button
+      type="button"
+      (click)="createRequested.emit()"
+      class="mt-4 inline-flex items-center justify-center px-4 py-2 rounded-lg
+             bg-violet-600 text-white text-sm font-semibold hover:bg-violet-700 transition-colors"
+    >
+      Create your first group
+    </button>
+  </div>
+}

@@ -8,15 +8,18 @@ describe('GroupList', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [GroupList],
+      imports: [GroupList]
     }).compileComponents();
 
     fixture = TestBed.createComponent(GroupList);
     component = fixture.componentInstance;
+    fixture.componentRef.setInput('groups', []);
+    fixture.detectChanges();
     await fixture.whenStable();
   });
 
-  it('should create', () => {
+  it('should show empty state when there are no groups', () => {
     expect(component).toBeTruthy();
+    expect(fixture.nativeElement.textContent).toContain('No groups yet');
   });
 });
