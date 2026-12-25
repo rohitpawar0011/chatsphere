@@ -12,6 +12,7 @@ import { Api } from '../../../core/services/api';
 import { AuthService } from '../../../core/services/auth';
 import { Websocket } from '../../../core/services/websocket';
 import { UserSummary } from '../../../core/models/user.model';
+import { GroupDetails } from '../../groups/models/group.models';
 
 import {
   Conversation,
@@ -44,6 +45,10 @@ export class ChatService {
       conversation =>
         conversation.id === this.selectedConversationId()
     ) ?? null
+  );
+
+  readonly groupConversations = computed(() =>
+    this.conversations().filter(conversation => conversation.type === 'GROUP')
   );
 
   private readonly readAckSent = new Set<string>();
@@ -227,6 +232,43 @@ export class ChatService {
         this.selectConversation(conversation.id);
       })
     );
+  }
+
+  // Add or update a group conversation in local state.
+  addOrUpdateGroupConversation(
+    group: GroupDetails,
+    select = false
+  ): Conversation {
+    const memberIds = group.members.map(member => member.userId);
+    const response: ConversationResponse = {
+      id: group.id,
+      name: group.name,
+      type: 'GROUP',
+      createdById: group.createdById,
+      memberIds,
+      profilePicture: null,
+      createdAt: group.createdAt,
+      updatedAt: group.updatedAt
+    };
+
+    const conversation = this.upsertConversation(response);
+
+    if (select) {
+      this.selectConversation(conversation.id);
+    }
+
+    return conversation;
+  }
+
+  // Remove a conversation from local state (e.g. after leaving a group).
+  removeConversation(conversationId: string): void {
+    this._conversations.update(conversations =>
+      conversations.filter(conversation => conversation.id !== conversationId)
+    );
+
+    if (this.selectedConversationId() === conversationId) {
+      this.selectedConversationId.set(null);
+    }
   }
 
   private mapConversation(item: ConversationResponse): Conversation {

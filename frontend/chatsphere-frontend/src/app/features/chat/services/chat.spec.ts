@@ -303,4 +303,60 @@ describe('ChatService', () => {
     expect(service.conversations()[0].id).toBe('20');
     expect(service.selectedConversationId()).toBe('20');
   });
+
+  it('should add, update, filter, and remove group conversations', () => {
+    const groupDetails = {
+      id: 30,
+      name: 'Alpha Squad',
+      type: 'GROUP' as const,
+      createdById: 1,
+      memberCount: 2,
+      members: [
+        {
+          userId: 1,
+          username: 'alice',
+          displayName: 'Alice',
+          profilePicture: null,
+          role: 'ADMIN' as const,
+          joinedAt: '2026-01-01T12:00:00'
+        },
+        {
+          userId: 2,
+          username: 'bob',
+          displayName: 'Bob',
+          profilePicture: null,
+          role: 'MEMBER' as const,
+          joinedAt: '2026-01-01T12:00:00'
+        }
+      ],
+      createdAt: '2026-01-01T12:00:00',
+      updatedAt: '2026-01-01T12:00:00'
+    };
+
+    service.addOrUpdateGroupConversation(groupDetails, true);
+    TestBed.flushEffects();
+
+    const msgReq = httpMock.expectOne(
+      `${environment.apiUrl}/messages/conversation/30?page=0&size=20`
+    );
+    msgReq.flush({
+      content: [],
+      totalElements: 0,
+      totalPages: 0,
+      number: 0,
+      size: 20,
+      first: true,
+      last: true
+    });
+
+    expect(service.groupConversations().length).toBe(1);
+    expect(service.selectedConversation()?.name).toBe('Alpha Squad');
+
+    service.addOrUpdateGroupConversation({ ...groupDetails, name: 'Beta Squad' });
+    expect(service.selectedConversation()?.name).toBe('Beta Squad');
+
+    service.removeConversation('30');
+    expect(service.groupConversations().length).toBe(0);
+    expect(service.selectedConversationId()).toBeNull();
+  });
 });

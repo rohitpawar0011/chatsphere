@@ -44,16 +44,20 @@
     </button>
 
     <!-- Groups -->
-   <button
-  matTooltip="Groups"
-  matTooltipPosition="right"
->
+    <a
+      routerLink="/groups"
+      routerLinkActive="text-violet-400"
+      matTooltip="Groups"
+      matTooltipPosition="right"
+      aria-label="Groups"
+      class="hover:text-violet-300 transition-colors"
+    >
       <svg
         lucideUserRound
         [size]="24"
         [strokeWidth]="2"
       ></svg>
-    </button>
+    </a>
 
   </nav>
 
