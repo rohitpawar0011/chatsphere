@@ -1,50 +1,86 @@
 @if (chatService.selectedConversation(); as conversation) {
+  <div class="relative flex h-full min-h-0 min-w-0 overflow-hidden">
 
- <section class="flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-slate-50">
+    <section class="flex flex-1 h-full min-h-0 min-w-0 flex-col overflow-hidden bg-slate-50">
 
-    <!-- Chat Header -->
-<header class="h-[76px] shrink-0 px-3 sm:px-6 bg-white border-b border-slate-200 flex items-center gap-3">
+      <!-- Chat Header -->
+      <header class="h-[76px] shrink-0 px-3 sm:px-6 bg-white border-b border-slate-200 flex items-center justify-between gap-3">
 
-  <!-- Mobile Back Button -->
-  <button
-    type="button"
-    class="lg:hidden p-2 -ml-2 text-slate-600
-           hover:bg-slate-100 rounded-full"
-    (click)="goBack()"
-  >
-    ←
-  </button>
+        <div class="flex items-center gap-3 min-w-0">
+          <!-- Mobile Back Button -->
+          <button
+            type="button"
+            class="lg:hidden p-2 -ml-2 text-slate-600
+                   hover:bg-slate-100 rounded-full"
+            (click)="goBack()"
+          >
+            ←
+          </button>
 
-  <div class="w-9 h-9 sm:w-11 sm:h-11 rounded-full bg-violet-200
-              flex items-center justify-center
-              font-bold text-violet-700 shrink-0">
-    {{ conversation.initials }}
+          <div class="w-9 h-9 sm:w-11 sm:h-11 rounded-full bg-violet-200
+                      flex items-center justify-center
+                      font-bold text-violet-700 shrink-0">
+            {{ conversation.initials }}
+          </div>
+
+          <div class="min-w-0">
+            <h2 class="font-semibold text-slate-900 truncate">
+              {{ conversation.name }}
+            </h2>
+
+            @if (conversation.type === 'GROUP') {
+              <p class="text-xs text-slate-500">
+                {{ conversation.memberIds?.length ?? 0 }} {{ (conversation.memberIds?.length ?? 0) === 1 ? 'member' : 'members' }}
+              </p>
+            } @else {
+              <p class="text-xs"
+                 [class.text-green-600]="conversation.online"
+                 [class.text-slate-400]="!conversation.online">
+                {{ conversation.online ? 'Online' : 'Offline' }}
+              </p>
+            }
+          </div>
+        </div>
+
+        <!-- Group Details Toggle (only for group chats) -->
+        @if (conversation.type === 'GROUP') {
+          <button
+            type="button"
+            (click)="toggleGroupDetails()"
+            [attr.aria-label]="isGroupDetailsOpen() ? 'Close group details' : 'Open group details'"
+            [attr.aria-expanded]="isGroupDetailsOpen()"
+            title="Group details"
+            class="p-2 rounded-lg transition-colors shrink-0"
+            [class.bg-violet-50]="isGroupDetailsOpen()"
+            [class.text-violet-700]="isGroupDetailsOpen()"
+            [class.text-slate-500]="!isGroupDetailsOpen()"
+            [class.hover:bg-slate-100]="!isGroupDetailsOpen()"
+          >
+            <svg lucideInfo [size]="20" [strokeWidth]="2"></svg>
+          </button>
+        }
+
+      </header>
+
+      <!-- Messages -->
+      <app-message-list class="flex-1 min-h-0 flex flex-col overflow-hidden" />
+
+      <!-- Message Input -->
+      <app-message-input class="shrink-0" />
+
+    </section>
+
+    <!-- Group Details Drawer -->
+    @if (conversation.type === 'GROUP' && isGroupDetailsOpen()) {
+      <div class="absolute inset-0 z-20 sm:static sm:inset-auto sm:z-auto h-full">
+        <app-group-details-panel
+          [groupId]="conversation.id"
+          (closed)="closeGroupDetails()"
+        />
+      </div>
+    }
+
   </div>
-
-  <div class="min-w-0">
-    <h2 class="font-semibold text-slate-900 truncate">
-      {{ conversation.name }}
-    </h2>
-
-    <p class="text-xs"
-       [class.text-green-600]="conversation.online"
-       [class.text-slate-400]="!conversation.online">
-
-      {{ conversation.online ? 'Online' : 'Offline' }}
-
-    </p>
-  </div>
-
-</header>
-
-    <!-- Messages -->
-    <app-message-list class="flex-1 min-h-0 flex flex-col overflow-hidden" />
-
-    <!-- Message Input -->
-     <app-message-input class="shrink-0" />
-
-  </section>
-
 } @else {
 
   <div class="flex-1 flex items-center justify-center text-slate-500">
