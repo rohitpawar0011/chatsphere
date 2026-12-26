@@ -1,1 +1,29 @@
-<p>contact-list works!</p>
+@if (loading()) {
+  <div class="rounded-2xl border border-slate-200 bg-white px-6 py-12 text-center">
+    <p class="text-sm text-slate-500">Loading contacts...</p>
+  </div>
+} @else if (contacts().length > 0) {
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+    @for (contact of contacts(); track contact.contactUserId) {
+      <app-contact-card
+        [contact]="contact"
+        [messaging]="messagingUserId() === contact.contactUserId"
+        [removing]="removingUserId() === contact.contactUserId"
+        (messageClicked)="messageClicked.emit($event)"
+        (removeClicked)="removeClicked.emit($event)"
+      />
+    }
+  </div>
+} @else {
+  <div class="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center">
+    <div class="mx-auto w-12 h-12 rounded-full bg-violet-50 text-violet-600 flex items-center justify-center mb-3">
+      <svg lucideUsers [size]="24" [strokeWidth]="2"></svg>
+    </div>
+    <h3 class="text-base font-semibold text-slate-900">
+      No contacts yet
+    </h3>
+    <p class="mt-1 text-sm text-slate-500">
+      Search for people above to add them to your personal contact list.
+    </p>
+  </div>
+}

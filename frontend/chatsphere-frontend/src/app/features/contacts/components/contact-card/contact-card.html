@@ -1,1 +1,57 @@
-<p>contact-card works!</p>
+<div
+  class="bg-white rounded-xl border border-slate-200 p-4
+         flex items-center gap-3.5 hover:border-violet-200 hover:shadow-sm transition-all"
+>
+  <app-avatar
+    [name]="contact().nickname || contact().displayName"
+    [imageUrl]="contact().profilePicture"
+    sizeClass="w-12 h-12 text-sm"
+  />
+
+  <div class="flex-1 min-w-0">
+    <div class="flex items-center gap-2 min-w-0">
+      <h3 class="font-semibold text-slate-900 truncate">
+        {{ contact().displayName }}
+      </h3>
+      @if (contact().nickname) {
+        <span
+          class="inline-flex items-center rounded-full bg-violet-50 border border-violet-200
+                 px-2 py-0.5 text-[11px] font-medium text-violet-700 truncate max-w-[120px]"
+        >
+          {{ contact().nickname }}
+        </span>
+      }
+    </div>
+    <p class="text-xs text-slate-500 truncate mt-0.5">
+      @{{ contact().username }}
+    </p>
+  </div>
+
+  <div class="flex items-center gap-1.5 shrink-0">
+    <button
+      type="button"
+      [disabled]="messaging() || removing()"
+      [attr.aria-label]="'Message ' + contact().displayName"
+      (click)="messageClicked.emit(contact())"
+      class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg
+             bg-violet-600 text-white text-xs font-semibold
+             hover:bg-violet-700 transition-colors disabled:opacity-60"
+    >
+      <svg lucideMessageCircle [size]="14" [strokeWidth]="2"></svg>
+      <span>{{ messaging() ? 'Opening...' : 'Message' }}</span>
+    </button>
+
+    <button
+      type="button"
+      [disabled]="messaging() || removing()"
+      [attr.aria-label]="'Remove ' + contact().displayName"
+      title="Remove contact"
+      (click)="removeClicked.emit(contact())"
+      class="p-1.5 rounded-lg border border-slate-200 text-slate-500
+             hover:bg-red-50 hover:border-red-200 hover:text-red-600
+             transition-colors disabled:opacity-50"
+    >
+      <svg lucideTrash [size]="15" [strokeWidth]="2"></svg>
+    </button>
+  </div>
+</div>
