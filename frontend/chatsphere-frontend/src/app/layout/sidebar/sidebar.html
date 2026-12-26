@@ -32,16 +32,20 @@
     </a>
 
     <!-- Contacts -->
-    <button
-  matTooltip="Contacts"
-  matTooltipPosition="right"
->
+    <a
+      routerLink="/contacts"
+      routerLinkActive="text-violet-400"
+      matTooltip="Contacts"
+      matTooltipPosition="right"
+      aria-label="Contacts"
+      class="hover:text-violet-300 transition-colors"
+    >
       <svg
         lucideUsers
         [size]="24"
         [strokeWidth]="2"
       ></svg>
-    </button>
+    </a>
 
     <!-- Groups -->
     <a
