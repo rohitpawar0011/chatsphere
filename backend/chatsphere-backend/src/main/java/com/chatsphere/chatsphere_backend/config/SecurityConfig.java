@@ -51,7 +51,9 @@ public class SecurityConfig {
                             HttpMethod.POST,
                             "/api/auth/register",
                             "/api/auth/login"
-                    ).permitAll().requestMatchers("/ws").permitAll()
+                    ).permitAll()
+                    .requestMatchers(HttpMethod.GET, "/uploads/avatars/**").permitAll()
+                    .requestMatchers("/ws").permitAll()
                     .anyRequest().authenticated()
             )
             .addFilterBefore(
