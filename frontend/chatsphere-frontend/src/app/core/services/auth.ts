@@ -103,6 +103,12 @@ export class AuthService {
     );
   }
 
+  // Update the live current user signal without altering the auth session.
+  setCurrentUser(user: UserResponse): void {
+    this._currentUser.set(user);
+    this._isAuthenticated.set(true);
+  }
+
   // Get JWT token
   getToken(): string | null {
     return localStorage.getItem('token');

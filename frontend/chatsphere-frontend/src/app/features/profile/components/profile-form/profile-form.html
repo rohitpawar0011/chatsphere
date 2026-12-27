@@ -1,173 +1,223 @@
-<form
-  [formGroup]="profileForm"
-  (ngSubmit)="onSubmit()"
-  class="space-y-6"
->
+<div class="space-y-8">
 
-  <!-- Avatar Preview -->
-  <div class="flex items-center gap-4 pb-6 border-b border-slate-200">
-    <app-avatar
-      [name]="profileForm.controls.displayName.value || currentUser()?.displayName || ''"
-      [imageUrl]="profileForm.controls.profilePicture.value.trim() || null"
-      sizeClass="w-16 h-16 text-xl"
-    />
+  <!-- Avatar Preview & Upload -->
+  <section class="pb-6 border-b border-slate-200 space-y-4">
+    <div class="flex flex-wrap items-center gap-4">
+      <app-avatar
+        [name]="profileForm.controls.displayName.value || currentUser()?.displayName || ''"
+        [imageUrl]="displayedAvatarUrl()"
+        sizeClass="w-20 h-20 text-2xl"
+      />
 
-    <div class="min-w-0">
-      <p class="text-base font-semibold text-slate-900 truncate">
-        {{ profileForm.controls.displayName.value || currentUser()?.displayName }}
-      </p>
-      <p class="text-sm text-slate-500 truncate">
-        @{{ profileForm.controls.username.value || currentUser()?.username }}
-      </p>
+      <div class="min-w-0 flex-1">
+        <p class="text-lg font-semibold text-slate-900 truncate">
+          {{ profileForm.controls.displayName.value || currentUser()?.displayName || 'Your Name' }}
+        </p>
+        <p class="text-sm text-slate-500 truncate">
+          @{{ profileForm.controls.username.value || currentUser()?.username || 'username' }}
+        </p>
+        @if (currentUser()?.email) {
+          <p class="text-xs text-slate-400 truncate mt-0.5">
+            {{ currentUser()?.email }}
+          </p>
+        }
+      </div>
     </div>
-  </div>
 
-  <!-- Display Name -->
-  <div>
-    <label
-      for="displayName"
-      class="block text-sm font-medium text-slate-700 mb-2"
-    >
-      Display Name
-    </label>
-    <input
-      id="displayName"
-      type="text"
-      formControlName="displayName"
-      placeholder="Enter your display name"
-      class="w-full px-4 py-3 rounded-lg border border-slate-300
-             outline-none focus:ring-2 focus:ring-violet-500
-             focus:border-violet-500"
-    />
-    @if (
-      profileForm.controls.displayName.touched &&
-      profileForm.controls.displayName.invalid
-    ) {
-      <p class="text-sm text-red-500 mt-1">
-        Display name must be between 2 and 100 characters.
+    <div class="flex flex-wrap items-center gap-3">
+      <label
+        for="avatarFileInput"
+        class="inline-flex items-center px-4 py-2 rounded-lg border border-slate-300
+               bg-white text-sm font-medium text-slate-700 hover:bg-slate-50
+               cursor-pointer transition"
+      >
+        Choose Picture
+      </label>
+      <input
+        #avatarInput
+        id="avatarFileInput"
+        type="file"
+        accept="image/jpeg,image/png,image/webp,image/gif"
+        class="sr-only"
+        (change)="onAvatarSelected($event)"
+      />
+
+      @if (selectedAvatarFile(); as file) {
+        <span class="text-xs text-slate-600 truncate max-w-[200px]">
+          {{ file.name }}
+        </span>
+
+        <button
+          type="button"
+          (click)="uploadSelectedAvatar(avatarInput)"
+          [disabled]="isUploadingAvatar()"
+          class="px-4 py-2 rounded-lg bg-violet-600 text-white text-sm font-semibold
+                 hover:bg-violet-700 transition disabled:opacity-50"
+        >
+          {{ isUploadingAvatar() ? 'Uploading...' : 'Upload Avatar' }}
+        </button>
+
+        <button
+          type="button"
+          (click)="cancelAvatarSelection(avatarInput)"
+          [disabled]="isUploadingAvatar()"
+          class="px-3 py-2 rounded-lg text-sm font-medium text-slate-600
+                 hover:bg-slate-100 disabled:opacity-50"
+        >
+          Cancel
+        </button>
+      } @else {
+        <span class="text-xs text-slate-400">
+          JPEG, PNG, WebP, or GIF up to 5 MB.
+        </span>
+      }
+    </div>
+
+    @if (avatarSuccessMessage()) {
+      <p
+        role="status"
+        class="text-sm text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-4 py-2.5"
+      >
+        {{ avatarSuccessMessage() }}
       </p>
     }
-  </div>
 
-  <!-- Username -->
-  <div>
-    <label
-      for="username"
-      class="block text-sm font-medium text-slate-700 mb-2"
-    >
-      Username
-    </label>
-    <input
-      id="username"
-      type="text"
-      formControlName="username"
-      placeholder="Choose a username"
-      class="w-full px-4 py-3 rounded-lg border border-slate-300
-             outline-none focus:ring-2 focus:ring-violet-500
-             focus:border-violet-500"
-    />
-    @if (
-      profileForm.controls.username.touched &&
-      profileForm.controls.username.invalid
-    ) {
-      <p class="text-sm text-red-500 mt-1">
-        Username must be between 3 and 50 characters.
+    @if (avatarErrorMessage()) {
+      <p
+        role="alert"
+        class="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-4 py-2.5"
+      >
+        {{ avatarErrorMessage() }}
       </p>
     }
-  </div>
+  </section>
 
-  <!-- Email -->
-  <div>
-    <label
-      for="email"
-      class="block text-sm font-medium text-slate-700 mb-2"
-    >
-      Email
-    </label>
-    <input
-      id="email"
-      type="email"
-      formControlName="email"
-      placeholder="Enter your email"
-      class="w-full px-4 py-3 rounded-lg border border-slate-300
-             outline-none focus:ring-2 focus:ring-violet-500
-             focus:border-violet-500"
-    />
-    @if (
-      profileForm.controls.email.touched &&
-      profileForm.controls.email.invalid
-    ) {
-      <p class="text-sm text-red-500 mt-1">
-        Please enter a valid email address.
+  <!-- Profile Edit Form -->
+  <form
+    [formGroup]="profileForm"
+    (ngSubmit)="onSubmit()"
+    class="space-y-6"
+  >
+    @if (isLoading() && !currentUser()) {
+      <p class="text-sm text-slate-500">Loading profile...</p>
+    }
+
+    <!-- Display Name -->
+    <div>
+      <label
+        for="displayName"
+        class="block text-sm font-medium text-slate-700 mb-2"
+      >
+        Display Name
+      </label>
+      <input
+        id="displayName"
+        type="text"
+        formControlName="displayName"
+        placeholder="Enter your display name"
+        class="w-full px-4 py-3 rounded-lg border border-slate-300
+               outline-none focus:ring-2 focus:ring-violet-500
+               focus:border-violet-500"
+      />
+      @if (
+        profileForm.controls.displayName.touched &&
+        profileForm.controls.displayName.invalid
+      ) {
+        <p class="text-sm text-red-500 mt-1">
+          Display name must be between 2 and 100 characters.
+        </p>
+      }
+    </div>
+
+    <!-- Username -->
+    <div>
+      <label
+        for="username"
+        class="block text-sm font-medium text-slate-700 mb-2"
+      >
+        Username
+      </label>
+      <input
+        id="username"
+        type="text"
+        formControlName="username"
+        placeholder="Choose a username"
+        class="w-full px-4 py-3 rounded-lg border border-slate-300
+               outline-none focus:ring-2 focus:ring-violet-500
+               focus:border-violet-500"
+      />
+      @if (
+        profileForm.controls.username.touched &&
+        profileForm.controls.username.invalid
+      ) {
+        <p class="text-sm text-red-500 mt-1">
+          Username must be between 3 and 50 characters.
+        </p>
+      }
+    </div>
+
+    <!-- Read-only Email -->
+    @if (currentUser()?.email; as email) {
+      <div>
+        <label
+          for="emailReadonly"
+          class="block text-sm font-medium text-slate-700 mb-2"
+        >
+          Email
+        </label>
+        <input
+          id="emailReadonly"
+          type="email"
+          [value]="email"
+          disabled
+          class="w-full px-4 py-3 rounded-lg border border-slate-200 bg-slate-50
+                 text-slate-500 cursor-not-allowed"
+        />
+      </div>
+    }
+
+    <!-- Feedback -->
+    @if (successMessage()) {
+      <p
+        role="status"
+        class="text-sm text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-4 py-3"
+      >
+        {{ successMessage() }}
       </p>
     }
-  </div>
 
-  <!-- Profile Picture URL -->
-  <div>
-    <label
-      for="profilePicture"
-      class="block text-sm font-medium text-slate-700 mb-2"
-    >
-      Profile Picture URL
-    </label>
-    <input
-      id="profilePicture"
-      type="url"
-      formControlName="profilePicture"
-      placeholder="https://example.com/avatar.png"
-      class="w-full px-4 py-3 rounded-lg border border-slate-300
-             outline-none focus:ring-2 focus:ring-violet-500
-             focus:border-violet-500"
-    />
-    <p class="text-xs text-slate-400 mt-1">
-      Leave blank to display your initials.
-    </p>
-    @if (
-      profileForm.controls.profilePicture.touched &&
-      profileForm.controls.profilePicture.invalid
-    ) {
-      <p class="text-sm text-red-500 mt-1">
-        Profile picture URL cannot exceed 500 characters.
+    @if (errorMessage()) {
+      <p
+        role="alert"
+        class="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-4 py-3"
+      >
+        {{ errorMessage() }}
       </p>
     }
-  </div>
 
-  <!-- Feedback -->
-  @if (successMessage()) {
-    <p class="text-sm text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-4 py-3">
-      {{ successMessage() }}
-    </p>
-  }
+    <!-- Actions -->
+    <div class="flex items-center justify-end gap-3 pt-2">
+      <button
+        type="button"
+        (click)="onReset()"
+        [disabled]="isSaving()"
+        class="px-5 py-2.5 rounded-lg border border-slate-300
+               text-slate-700 font-medium hover:bg-slate-50
+               transition disabled:opacity-50"
+      >
+        Reset
+      </button>
 
-  @if (errorMessage()) {
-    <p class="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-4 py-3">
-      {{ errorMessage() }}
-    </p>
-  }
+      <button
+        type="submit"
+        [disabled]="isSaving()"
+        class="px-5 py-2.5 rounded-lg bg-violet-600 text-white
+               font-semibold hover:bg-violet-700 transition
+               disabled:opacity-50 disabled:cursor-not-allowed"
+      >
+        {{ isSaving() ? 'Saving...' : 'Save Changes' }}
+      </button>
+    </div>
 
-  <!-- Actions -->
-  <div class="flex items-center justify-end gap-3 pt-2">
-    <button
-      type="button"
-      (click)="onReset()"
-      [disabled]="isSaving()"
-      class="px-5 py-2.5 rounded-lg border border-slate-300
-             text-slate-700 font-medium hover:bg-slate-50
-             transition disabled:opacity-50"
-    >
-      Reset
-    </button>
-
-    <button
-      type="submit"
-      [disabled]="isSaving()"
-      class="px-5 py-2.5 rounded-lg bg-violet-600 text-white
-             font-semibold hover:bg-violet-700 transition
-             disabled:opacity-50 disabled:cursor-not-allowed"
-    >
-      {{ isSaving() ? 'Saving...' : 'Save Changes' }}
-    </button>
-  </div>
-
-</form>
+  </form>
+</div>
