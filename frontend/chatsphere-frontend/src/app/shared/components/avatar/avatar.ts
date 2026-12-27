@@ -1,4 +1,5 @@
 import { Component, computed, input } from '@angular/core';
+import { environment } from '../../../../environments/environment';
 
 @Component({
   selector: 'app-avatar',
@@ -11,6 +12,19 @@ export class Avatar {
   readonly name = input('');
   readonly imageUrl = input<string | null | undefined>(null);
   readonly sizeClass = input('w-9 h-9 text-sm');
+
+  private readonly backendOrigin = environment.apiUrl.replace(/\/api\/?$/, '');
+
+  protected readonly resolvedImageUrl = computed(() => {
+    const raw = this.imageUrl()?.trim();
+    if (!raw) {
+      return null;
+    }
+    if (raw.startsWith('/uploads/')) {
+      return `${this.backendOrigin}${raw}`;
+    }
+    return raw;
+  });
 
   protected readonly initials = computed(() => {
     const trimmed = this.name().trim();

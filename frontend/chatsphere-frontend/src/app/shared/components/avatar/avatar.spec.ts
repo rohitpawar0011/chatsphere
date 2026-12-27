@@ -16,7 +16,19 @@ describe('Avatar', () => {
     await fixture.whenStable();
   });
 
-  it('should create', () => {
+  it('should create and resolve relative /uploads avatar URLs to backend origin', () => {
     expect(component).toBeTruthy();
+
+    fixture.componentRef.setInput('name', 'Alice');
+    fixture.componentRef.setInput('imageUrl', '/uploads/avatars/a.png');
+    fixture.detectChanges();
+
+    const img = fixture.nativeElement.querySelector('img') as HTMLImageElement;
+    expect(img).toBeTruthy();
+    expect(img.getAttribute('src')).toBe('http://localhost:8080/uploads/avatars/a.png');
+
+    fixture.componentRef.setInput('imageUrl', 'https://cdn.example.com/a.png');
+    fixture.detectChanges();
+    expect(img.getAttribute('src')).toBe('https://cdn.example.com/a.png');
   });
 });
