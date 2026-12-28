@@ -110,9 +110,16 @@ public class JwtChannelInterceptor implements ChannelInterceptor {
                             "/app/messages/\\d+/read"
                     );
 
+            boolean isTypingDestination =
+                    destination != null &&
+                    destination.matches(
+                            "/app/conversations/\\d+/typing"
+                    );
+
             if (!isMessageDestination &&
                     !isDeliveryAcknowledgementDestination &&
-                    !isReadAcknowledgementDestination) {
+                    !isReadAcknowledgementDestination &&
+                    !isTypingDestination) {
                 throw new AccessDeniedException(
                         "Send destination not allowed"
                 );
@@ -132,22 +139,32 @@ public class JwtChannelInterceptor implements ChannelInterceptor {
 
             String destination = accessor.getDestination();
 
-            if ("/user/queue/notifications".equals(destination)) {
+            if ("/user/queue/notifications".equals(destination) ||
+                    "/topic/presence".equals(destination)) {
                 return message;
             }
 
-            if (destination == null ||
-                    !destination.matches("/topic/conversations/\\d+")) {
+            if (destination == null) {
                 throw new AccessDeniedException(
                         "Subscription destination not allowed"
                 );
             }
 
-            Long conversationId = Long.parseLong(
-                    destination.substring(
-                            "/topic/conversations/".length()
-                    )
-            );
+            Long conversationId;
+            if (destination.matches("/topic/conversations/\\d+")) {
+                conversationId = Long.parseLong(
+                        destination.substring("/topic/conversations/".length())
+                );
+            } else if (destination.matches("/topic/conversations/\\d+/typing")) {
+                String trimmed = destination.substring("/topic/conversations/".length());
+                conversationId = Long.parseLong(
+                        trimmed.substring(0, trimmed.indexOf('/'))
+                );
+            } else {
+                throw new AccessDeniedException(
+                        "Subscription destination not allowed"
+                );
+            }
 
             User user = userRepository.findByEmail(principal.getName())
                     .orElseThrow(() -> new AccessDeniedException(

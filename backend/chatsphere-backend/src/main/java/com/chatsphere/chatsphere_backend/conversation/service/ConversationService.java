@@ -9,6 +9,7 @@ import com.chatsphere.chatsphere_backend.conversation.repository.ConversationMem
 import com.chatsphere.chatsphere_backend.conversation.repository.ConversationRepository;
 import com.chatsphere.chatsphere_backend.user.entity.User;
 import com.chatsphere.chatsphere_backend.user.repository.UserRepository;
+import com.chatsphere.chatsphere_backend.websocket.PresenceService;
 
 import lombok.RequiredArgsConstructor;
 
@@ -30,6 +31,7 @@ public class ConversationService {
     private final ConversationRepository conversationRepository;
     private final ConversationMemberRepository conversationMemberRepository;
     private final UserRepository userRepository;
+    private final PresenceService presenceService;
 
     // Create a private conversation
     public ConversationResponse createPrivateConversation(
@@ -206,6 +208,8 @@ public class ConversationService {
 
         String conversationName = conversation.getName();
         String profilePicture = null;
+        boolean online = false;
+        java.time.LocalDateTime lastSeenAt = null;
 
         if (conversation.getType() == ConversationType.PRIVATE) {
 
@@ -220,6 +224,8 @@ public class ConversationService {
 
             conversationName = otherUser.getDisplayName();
             profilePicture = otherUser.getProfilePicture();
+            online = presenceService.isOnline(otherUser.getId());
+            lastSeenAt = otherUser.getLastSeenAt();
         }
 
         return ConversationResponse.builder()
@@ -229,6 +235,8 @@ public class ConversationService {
                 .createdById(conversation.getCreatedBy().getId())
                 .memberIds(memberIds)
                 .profilePicture(profilePicture)
+                .online(online)
+                .lastSeenAt(lastSeenAt)
                 .createdAt(conversation.getCreatedAt())
                 .updatedAt(conversation.getUpdatedAt())
                 .build();

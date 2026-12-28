@@ -1,12 +1,17 @@
 
 package com.chatsphere.chatsphere_backend.websocket;
 
+import com.chatsphere.chatsphere_backend.conversation.repository.ConversationMemberRepository;
 import com.chatsphere.chatsphere_backend.message.dto.MessageEventType;
 import com.chatsphere.chatsphere_backend.message.dto.MessageResponse;
 import com.chatsphere.chatsphere_backend.message.dto.MessageSocketEvent;
 import com.chatsphere.chatsphere_backend.message.dto.SendMessageRequest;
 import com.chatsphere.chatsphere_backend.message.service.MessageService;
 import com.chatsphere.chatsphere_backend.notification.service.NotificationService;
+import com.chatsphere.chatsphere_backend.user.entity.User;
+import com.chatsphere.chatsphere_backend.user.repository.UserRepository;
+import com.chatsphere.chatsphere_backend.websocket.dto.TypingEvent;
+import com.chatsphere.chatsphere_backend.websocket.dto.TypingRequest;
 
 import lombok.RequiredArgsConstructor;
 
@@ -26,6 +31,8 @@ public class MessageWebSocketController {
     private final MessageService messageService;
     private final NotificationService notificationService;
     private final SimpMessagingTemplate messagingTemplate;
+    private final UserRepository userRepository;
+    private final ConversationMemberRepository conversationMemberRepository;
 
     // Send a new message.
     @MessageMapping("/conversations/{conversationId}/messages")
@@ -119,6 +126,48 @@ public class MessageWebSocketController {
                                 MessageEventType.MESSAGE_READ,
                                 receipt
                         )
+                )
+        );
+    }
+
+    // Broadcast typing state to conversation subscribers without persisting to DB.
+    @MessageMapping("/conversations/{conversationId}/typing")
+    public void handleTyping(
+            @DestinationVariable Long conversationId,
+            TypingRequest request,
+            Principal principal
+    ) {
+        if (principal == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED,
+                    "Authentication required"
+            );
+        }
+
+        User user = userRepository.findByEmail(principal.getName())
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "User not found"
+                ));
+
+        boolean isMember = conversationMemberRepository
+                .existsByConversationIdAndUserId(conversationId, user.getId());
+
+        if (!isMember) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "You are not a member of this conversation"
+            );
+        }
+
+        boolean isTyping = request != null && request.isTyping();
+        messagingTemplate.convertAndSend(
+                "/topic/conversations/" + conversationId + "/typing",
+                new TypingEvent(
+                        conversationId,
+                        user.getId(),
+                        user.getDisplayName(),
+                        isTyping
                 )
         );
     }

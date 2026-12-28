@@ -37,6 +37,8 @@ public class User {
     @Builder.Default
     private boolean enabled = true;
 
+    private LocalDateTime lastSeenAt;
+
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
 

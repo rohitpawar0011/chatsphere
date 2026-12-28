@@ -24,6 +24,10 @@ public class ConversationResponse {
 
     private String profilePicture;
 
+    private boolean online;
+
+    private LocalDateTime lastSeenAt;
+
     private LocalDateTime createdAt;
 
     private LocalDateTime updatedAt;
