@@ -1,6 +1,7 @@
 import { Component, effect, inject, signal } from '@angular/core';
 import { LucideInfo } from '@lucide/angular';
 
+import { RelativeTimePipe } from '../../../../shared/pipes/relative-time-pipe';
 import { ChatService } from '../../services/chat';
 import { GroupDetailsPanel } from '../../../groups/components/group-details-panel/group-details-panel';
 import { MessageList } from '../message-list/message-list';
@@ -13,6 +14,7 @@ import { MessageInput } from '../message-input/message-input';
     MessageList,
     MessageInput,
     GroupDetailsPanel,
+    RelativeTimePipe,
     LucideInfo
   ],
   templateUrl: './chat-window.html',

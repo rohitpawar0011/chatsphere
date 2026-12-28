@@ -1,5 +1,4 @@
-
-import { Component, inject, signal } from '@angular/core';
+import { Component, OnDestroy, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
 import { ChatService } from '../../services/chat';
@@ -20,11 +19,40 @@ import {
   templateUrl: './message-input.html',
   styleUrl: './message-input.css'
 })
-export class MessageInput {
+export class MessageInput implements OnDestroy {
 
   private readonly chatService = inject(ChatService);
 
   protected readonly message = signal('');
+
+  private isCurrentlyTyping = false;
+  private stopTypingTimer?: ReturnType<typeof setTimeout>;
+  private readonly typingIdleMs = 2000;
+
+  ngOnDestroy(): void {
+    this.stopTyping();
+  }
+
+  onMessageChange(value: string): void {
+    this.message.set(value);
+
+    if (!value.trim()) {
+      this.stopTyping();
+      return;
+    }
+
+    if (!this.isCurrentlyTyping) {
+      this.isCurrentlyTyping = true;
+      this.chatService.sendTyping(true);
+    }
+
+    if (this.stopTypingTimer) {
+      clearTimeout(this.stopTypingTimer);
+    }
+    this.stopTypingTimer = setTimeout(() => {
+      this.stopTyping();
+    }, this.typingIdleMs);
+  }
 
   sendMessage(): void {
 
@@ -37,9 +65,10 @@ export class MessageInput {
     // Publish message through WebSocket.
     const sent = this.chatService.sendMessage(content);
 
-    // Clear input only if publishing succeeds.
+    // Clear input and stop typing only if publishing succeeds.
     if (sent) {
       this.message.set('');
+      this.stopTyping();
     }
   }
 
@@ -53,4 +82,15 @@ export class MessageInput {
     }
   }
 
+  private stopTyping(): void {
+    if (this.stopTypingTimer) {
+      clearTimeout(this.stopTypingTimer);
+      this.stopTypingTimer = undefined;
+    }
+
+    if (this.isCurrentlyTyping) {
+      this.isCurrentlyTyping = false;
+      this.chatService.sendTyping(false);
+    }
+  }
 }

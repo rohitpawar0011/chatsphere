@@ -12,6 +12,7 @@ describe('ChatWindow', () => {
   let component: ChatWindow;
   let fixture: ComponentFixture<ChatWindow>;
   let selectedConversation: ReturnType<typeof signal<Conversation | null>>;
+  let typingLabel = signal('');
 
   beforeEach(async () => {
     selectedConversation = signal<Conversation | null>({
@@ -40,6 +41,8 @@ describe('ChatWindow', () => {
             addOrUpdateGroupConversation: vi.fn(),
             removeConversation: vi.fn(),
             sendMessage: vi.fn(() => true),
+            sendTyping: vi.fn(() => true),
+            getTypingLabel: vi.fn(() => typingLabel()),
             editMessage: vi.fn(() => of({})),
             deleteMessage: vi.fn(() => of(undefined))
           }
@@ -110,5 +113,44 @@ describe('ChatWindow', () => {
     toggleBtn!.click();
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('app-group-details-panel')).toBeTruthy();
+  });
+
+  it('should display online status, last seen, and typing indicator', () => {
+    selectedConversation.set({
+      id: '10',
+      name: 'Bob',
+      initials: 'B',
+      online: true,
+      lastSeenAt: null,
+      lastMessage: '',
+      updatedAt: new Date(),
+      unreadCount: 0,
+      messages: [],
+      type: 'PRIVATE',
+      memberIds: [1, 2],
+      profilePicture: null
+    });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Online');
+
+    selectedConversation.set({
+      id: '10',
+      name: 'Bob',
+      initials: 'B',
+      online: false,
+      lastSeenAt: new Date(Date.now() - 5 * 60 * 1000).toISOString(),
+      lastMessage: '',
+      updatedAt: new Date(),
+      unreadCount: 0,
+      messages: [],
+      type: 'PRIVATE',
+      memberIds: [1, 2],
+      profilePicture: null
+    });
+    typingLabel.set('Bob is typing...');
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain('Last seen');
+    expect(fixture.nativeElement.textContent).toContain('Bob is typing...');
   });
 });

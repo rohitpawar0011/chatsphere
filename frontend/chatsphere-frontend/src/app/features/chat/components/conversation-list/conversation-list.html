@@ -157,12 +157,22 @@
         "
       >
 
-        <!-- Avatar -->
-        <app-avatar
-          [name]="conversation.name"
-          [imageUrl]="conversation.profilePicture"
-          sizeClass="w-12 h-12 text-sm"
-        />
+        <!-- Avatar with live online indicator -->
+        <div class="relative shrink-0">
+          <app-avatar
+            [name]="conversation.name"
+            [imageUrl]="conversation.profilePicture"
+            sizeClass="w-12 h-12 text-sm"
+          />
+          @if (conversation.type === 'PRIVATE' && conversation.online) {
+            <span
+              aria-label="Online"
+              title="Online"
+              class="absolute bottom-0 right-0 w-3 h-3 rounded-full
+                     bg-emerald-500 ring-2 ring-white"
+            ></span>
+          }
+        </div>
 
         <!-- User Details -->
         <div class="flex-1 min-w-0">

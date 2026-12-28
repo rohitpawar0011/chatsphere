@@ -32,11 +32,18 @@
               <p class="text-xs text-slate-500">
                 {{ conversation.memberIds?.length ?? 0 }} {{ (conversation.memberIds?.length ?? 0) === 1 ? 'member' : 'members' }}
               </p>
+            } @else if (conversation.online) {
+              <p class="text-xs text-emerald-600 flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-emerald-500 inline-block"></span>
+                <span>Online</span>
+              </p>
+            } @else if (conversation.lastSeenAt) {
+              <p class="text-xs text-slate-400">
+                Last seen {{ conversation.lastSeenAt | relativeTime }}
+              </p>
             } @else {
-              <p class="text-xs"
-                 [class.text-green-600]="conversation.online"
-                 [class.text-slate-400]="!conversation.online">
-                {{ conversation.online ? 'Online' : 'Offline' }}
+              <p class="text-xs text-slate-400">
+                Offline
               </p>
             }
           </div>
@@ -64,6 +71,17 @@
 
       <!-- Messages -->
       <app-message-list class="flex-1 min-h-0 flex flex-col overflow-hidden" />
+
+      <!-- Typing Indicator -->
+      @if (chatService.getTypingLabel(conversation.id); as typingText) {
+        <div
+          role="status"
+          aria-live="polite"
+          class="shrink-0 px-4 sm:px-6 py-1.5 bg-slate-50 text-xs italic text-violet-600"
+        >
+          {{ typingText }}
+        </div>
+      }
 
       <!-- Message Input -->
       <app-message-input class="shrink-0" />
