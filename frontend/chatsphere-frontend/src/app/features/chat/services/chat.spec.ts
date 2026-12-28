@@ -9,7 +9,7 @@ import { signal } from '@angular/core';
 import { ChatService } from './chat';
 import { AuthService, UserResponse } from '../../../core/services/auth';
 import { Websocket } from '../../../core/services/websocket';
-import { MessageSocketEvent } from '../models/chat.models';
+import { MessageSocketEvent, PresenceEvent, TypingEvent } from '../models/chat.models';
 import { environment } from '../../../../environments/environment';
 
 describe('ChatService', () => {
@@ -17,8 +17,13 @@ describe('ChatService', () => {
   let httpMock: HttpTestingController;
   let currentUser: ReturnType<typeof signal<UserResponse | null>>;
   let eventHandler: ((event: MessageSocketEvent) => void) | undefined;
+  let presenceHandler: ((event: PresenceEvent) => void) | undefined;
+  let typingHandler: ((event: TypingEvent) => void) | undefined;
   let websocketSpy: {
     watchConversationEvents: ReturnType<typeof vi.fn>;
+    watchPresence: ReturnType<typeof vi.fn>;
+    watchTyping: ReturnType<typeof vi.fn>;
+    sendTyping: ReturnType<typeof vi.fn>;
     send: ReturnType<typeof vi.fn>;
   };
 
@@ -31,12 +36,23 @@ describe('ChatService', () => {
       profilePicture: null
     });
     eventHandler = undefined;
+    presenceHandler = undefined;
+    typingHandler = undefined;
 
     websocketSpy = {
       watchConversationEvents: vi.fn((_dest: string, cb: (event: MessageSocketEvent) => void) => {
         eventHandler = cb;
         return vi.fn();
       }),
+      watchPresence: vi.fn((cb: (event: PresenceEvent) => void) => {
+        presenceHandler = cb;
+        return vi.fn();
+      }),
+      watchTyping: vi.fn((_convId: string, cb: (event: TypingEvent) => void) => {
+        typingHandler = cb;
+        return vi.fn();
+      }),
+      sendTyping: vi.fn(() => true),
       send: vi.fn(() => true)
     };
 
@@ -358,5 +374,77 @@ describe('ChatService', () => {
     service.removeConversation('30');
     expect(service.groupConversations().length).toBe(0);
     expect(service.selectedConversationId()).toBeNull();
+  });
+
+  it('should update onlineUsers and private conversation presence on presence events', () => {
+    expect(presenceHandler).toBeDefined();
+
+    presenceHandler!({
+      userId: 2,
+      online: true,
+      lastSeenAt: null
+    });
+
+    expect(service.onlineUsers()[2]?.online).toBe(true);
+    expect(service.selectedConversation()?.online).toBe(true);
+    expect(service.selectedConversation()?.lastSeenAt).toBeNull();
+
+    const lastSeen = '2026-01-01T12:30:00';
+    presenceHandler!({
+      userId: 2,
+      online: false,
+      lastSeenAt: lastSeen
+    });
+
+    expect(service.onlineUsers()[2]?.online).toBe(false);
+    expect(service.selectedConversation()?.online).toBe(false);
+    expect(service.selectedConversation()?.lastSeenAt).toBe(lastSeen);
+  });
+
+  it('should show typing indicator, ignore self, and auto-clear stale typing state', () => {
+    vi.useFakeTimers();
+    try {
+      expect(typingHandler).toBeDefined();
+
+      // Self typing should be ignored
+      typingHandler!({
+        conversationId: 10,
+        userId: 1,
+        displayName: 'Alice',
+        isTyping: true
+      });
+      expect(service.getTypingLabel('10')).toBe('');
+
+      // Other participant typing
+      typingHandler!({
+        conversationId: 10,
+        userId: 2,
+        displayName: 'Bob',
+        isTyping: true
+      });
+      expect(service.getTypingLabel('10')).toBe('Bob is typing...');
+
+      // Auto-clear after timeout
+      vi.advanceTimersByTime(3600);
+      expect(service.getTypingLabel('10')).toBe('');
+
+      // Explicit stop-typing clears immediately
+      typingHandler!({
+        conversationId: 10,
+        userId: 2,
+        displayName: 'Bob',
+        isTyping: true
+      });
+      expect(service.getTypingLabel('10')).toBe('Bob is typing...');
+      typingHandler!({
+        conversationId: 10,
+        userId: 2,
+        displayName: 'Bob',
+        isTyping: false
+      });
+      expect(service.getTypingLabel('10')).toBe('');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

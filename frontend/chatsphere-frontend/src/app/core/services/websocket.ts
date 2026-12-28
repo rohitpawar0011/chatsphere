@@ -14,7 +14,9 @@ import {
 
 import {
   IncomingChatMessage,
-  MessageSocketEvent
+  MessageSocketEvent,
+  PresenceEvent,
+  TypingEvent
 } from '../../features/chat/models/chat.models';
 
 interface DestinationWatcher {
@@ -165,6 +167,45 @@ export class Websocket {
       } catch (error) {
         console.error('Invalid conversation event:', error);
       }
+    });
+  }
+
+  // Subscribe to global online presence updates (reconnect-safe).
+  watchPresence(
+    callback: (event: PresenceEvent) => void
+  ): () => void {
+    return this.watchDestination('/topic/presence', (body) => {
+      try {
+        const event: PresenceEvent = JSON.parse(body);
+        callback(event);
+      } catch (error) {
+        console.error('Invalid presence event:', error);
+      }
+    });
+  }
+
+  // Subscribe to typing indicator events for a conversation (reconnect-safe).
+  watchTyping(
+    conversationId: string | number,
+    callback: (event: TypingEvent) => void
+  ): () => void {
+    return this.watchDestination(
+      `/topic/conversations/${conversationId}/typing`,
+      (body) => {
+        try {
+          const event: TypingEvent = JSON.parse(body);
+          callback(event);
+        } catch (error) {
+          console.error('Invalid typing event:', error);
+        }
+      }
+    );
+  }
+
+  // Publish typing indicator state for a conversation.
+  sendTyping(conversationId: string | number, isTyping: boolean): boolean {
+    return this.send(`/app/conversations/${conversationId}/typing`, {
+      isTyping
     });
   }
 

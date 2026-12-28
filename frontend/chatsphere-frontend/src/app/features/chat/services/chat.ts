@@ -23,7 +23,11 @@ import {
   IncomingChatMessage,
   MessageSocketEvent,
   MessageReceiptEvent,
-  MessageStatus
+  MessageStatus,
+  PresenceEvent,
+  PresenceState,
+  TypingEvent,
+  TypingUser
 } from '../models/chat.models';
 
 @Injectable({
@@ -37,6 +41,15 @@ export class ChatService {
 
   private readonly _conversations = signal<Conversation[]>([]);
   readonly conversations = this._conversations.asReadonly();
+
+  private readonly _onlineUsers = signal<Record<number, PresenceState>>({});
+  readonly onlineUsers = this._onlineUsers.asReadonly();
+
+  private readonly _typingUsers = signal<Record<string, TypingUser[]>>({});
+  readonly typingUsers = this._typingUsers.asReadonly();
+
+  private readonly typingTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private readonly typingTimeoutMs = 3500;
 
   readonly selectedConversationId = signal<string | null>(null);
 
@@ -56,13 +69,16 @@ export class ChatService {
 
   constructor() {
 
-    // Load or reset conversations whenever authenticated user changes.
-    effect(() => {
+    // Load or reset conversations and watch presence whenever authenticated user changes.
+    effect((onCleanup) => {
       const currentUserId = this.authService.currentUser()?.id ?? null;
 
       if (currentUserId === null) {
         this.loadedForUserId = null;
         this._conversations.set([]);
+        this._onlineUsers.set({});
+        this._typingUsers.set({});
+        this.clearAllTypingTimers();
         this.selectedConversationId.set(null);
         this.readAckSent.clear();
         return;
@@ -74,6 +90,12 @@ export class ChatService {
         this.selectedConversationId.set(null);
         this.loadConversations();
       }
+
+      const stopPresence = this.websocket.watchPresence((event) => {
+        this.handlePresenceEvent(event, currentUserId);
+      });
+
+      onCleanup(() => stopPresence());
     });
 
     // Load history and subscribe to real-time events
@@ -92,6 +114,14 @@ export class ChatService {
         `/topic/conversations/${conversationId}`,
         (event: MessageSocketEvent) => {
           this.handleSocketEvent(event, currentUserId);
+        }
+      );
+
+      // Subscribe to typing indicator events for this conversation.
+      const stopWatchingTyping = this.websocket.watchTyping(
+        conversationId,
+        (event: TypingEvent) => {
+          this.handleTypingEvent(event, currentUserId);
         }
       );
 
@@ -178,6 +208,7 @@ export class ChatService {
       onCleanup(() => {
         subscription.unsubscribe();
         stopWatching();
+        stopWatchingTyping();
       });
     });
   }
@@ -272,11 +303,27 @@ export class ChatService {
   }
 
   private mapConversation(item: ConversationResponse): Conversation {
+    const currentUserId = this.authService.currentUser()?.id;
+    let online = item.online ?? false;
+    let lastSeenAt: string | null = item.lastSeenAt ?? null;
+
+    if (item.type === 'PRIVATE' && currentUserId != null) {
+      const otherUserId = item.memberIds.find(id => id !== currentUserId);
+      if (otherUserId != null) {
+        const livePresence = this._onlineUsers()[otherUserId];
+        if (livePresence) {
+          online = livePresence.online;
+          lastSeenAt = livePresence.lastSeenAt;
+        }
+      }
+    }
+
     return {
       id: String(item.id),
       name: item.name,
       initials: this.getInitials(item.name),
-      online: false,
+      online,
+      lastSeenAt,
       lastMessage: '',
       updatedAt: new Date(item.updatedAt),
       unreadCount: 0,
@@ -629,6 +676,124 @@ export class ChatService {
   // Clear selected conversation.
   clearSelectedConversation(): void {
     this.selectedConversationId.set(null);
+  }
+
+  // Handle real-time presence events from /topic/presence.
+  private handlePresenceEvent(event: PresenceEvent, currentUserId: number): void {
+    this._onlineUsers.update(state => ({
+      ...state,
+      [event.userId]: {
+        online: event.online,
+        lastSeenAt: event.lastSeenAt
+      }
+    }));
+
+    this._conversations.update(conversations =>
+      conversations.map(conversation => {
+        if (conversation.type !== 'PRIVATE') {
+          return conversation;
+        }
+
+        const otherUserId = conversation.memberIds?.find(id => id !== currentUserId);
+        if (otherUserId !== event.userId) {
+          return conversation;
+        }
+
+        return {
+          ...conversation,
+          online: event.online,
+          lastSeenAt: event.online ? null : event.lastSeenAt
+        };
+      })
+    );
+  }
+
+  // Handle typing events from /topic/conversations/{id}/typing with auto-clear timeout.
+  private handleTypingEvent(event: TypingEvent, currentUserId: number): void {
+    if (event.userId === currentUserId) {
+      return;
+    }
+
+    const conversationId = String(event.conversationId);
+    const timerKey = `${conversationId}:${event.userId}`;
+    const existingTimer = this.typingTimers.get(timerKey);
+    if (existingTimer) {
+      clearTimeout(existingTimer);
+      this.typingTimers.delete(timerKey);
+    }
+
+    if (!event.isTyping) {
+      this.removeTypingUser(conversationId, event.userId);
+      return;
+    }
+
+    const conversation = this._conversations().find(c => c.id === conversationId);
+    const displayName = event.displayName?.trim()
+      || (conversation?.type === 'PRIVATE' ? conversation.name : 'Someone');
+
+    this._typingUsers.update(map => {
+      const current = map[conversationId] ?? [];
+      const filtered = current.filter(user => user.userId !== event.userId);
+      return {
+        ...map,
+        [conversationId]: [...filtered, { userId: event.userId, displayName }]
+      };
+    });
+
+    const timeout = setTimeout(() => {
+      this.typingTimers.delete(timerKey);
+      this.removeTypingUser(conversationId, event.userId);
+    }, this.typingTimeoutMs);
+    this.typingTimers.set(timerKey, timeout);
+  }
+
+  private removeTypingUser(conversationId: string, userId: number): void {
+    this._typingUsers.update(map => {
+      const current = map[conversationId];
+      if (!current) {
+        return map;
+      }
+      const next = current.filter(user => user.userId !== userId);
+      if (next.length === current.length) {
+        return map;
+      }
+      const updated = { ...map };
+      if (next.length === 0) {
+        delete updated[conversationId];
+      } else {
+        updated[conversationId] = next;
+      }
+      return updated;
+    });
+  }
+
+  private clearAllTypingTimers(): void {
+    this.typingTimers.forEach(timer => clearTimeout(timer));
+    this.typingTimers.clear();
+  }
+
+  // Human-readable typing indicator text for a conversation.
+  getTypingLabel(conversationId: string): string {
+    const users = this._typingUsers()[conversationId] ?? [];
+    if (users.length === 0) {
+      return '';
+    }
+    if (users.length === 1) {
+      return `${users[0].displayName} is typing...`;
+    }
+    if (users.length === 2) {
+      return `${users[0].displayName} and ${users[1].displayName} are typing...`;
+    }
+    return `${users.length} people are typing...`;
+  }
+
+  // Publish typing indicator for the currently selected conversation.
+  sendTyping(isTyping: boolean): boolean {
+    const conversationId = this.selectedConversationId();
+    if (!conversationId) {
+      return false;
+    }
+    return this.websocket.sendTyping(conversationId, isTyping);
   }
 
   // Send message through WebSocket.
