@@ -5,6 +5,7 @@ import lombok.Builder;
 import lombok.Getter;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Getter
 @Builder
@@ -31,4 +32,6 @@ public class MessageResponse {
     private boolean deleted;
 
     private String status;
+
+    private List<MessageAttachmentResponse> attachments;
 }

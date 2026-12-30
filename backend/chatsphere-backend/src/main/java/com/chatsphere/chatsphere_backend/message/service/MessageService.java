@@ -5,10 +5,12 @@ import com.chatsphere.chatsphere_backend.conversation.entity.Conversation;
 import com.chatsphere.chatsphere_backend.conversation.entity.ConversationMember;
 import com.chatsphere.chatsphere_backend.conversation.repository.ConversationMemberRepository;
 import com.chatsphere.chatsphere_backend.conversation.repository.ConversationRepository;
+import com.chatsphere.chatsphere_backend.message.dto.MessageAttachmentResponse;
 import com.chatsphere.chatsphere_backend.message.dto.MessageReceiptResponse;
 import com.chatsphere.chatsphere_backend.message.dto.MessageResponse;
 import com.chatsphere.chatsphere_backend.message.entity.Message;
 import com.chatsphere.chatsphere_backend.message.entity.MessageReceipt;
+import com.chatsphere.chatsphere_backend.message.repository.MessageAttachmentRepository;
 import com.chatsphere.chatsphere_backend.message.repository.MessageRepository;
 import com.chatsphere.chatsphere_backend.message.repository.MessageReceiptRepository;
 import com.chatsphere.chatsphere_backend.user.entity.User;
@@ -33,6 +35,7 @@ import java.util.Optional;
 public class MessageService {
 
     private final MessageRepository messageRepository;
+    private final MessageAttachmentRepository messageAttachmentRepository;
     private final MessageReceiptRepository messageReceiptRepository;
     private final ConversationRepository conversationRepository;
     private final ConversationMemberRepository conversationMemberRepository;
@@ -333,6 +336,12 @@ public class MessageService {
                 message.getCreatedAt() != null &&
                 message.getUpdatedAt().isAfter(message.getCreatedAt());
 
+        List<MessageAttachmentResponse> attachments =
+                messageAttachmentRepository.findByMessageId(message.getId())
+                        .stream()
+                        .map(AttachmentService::toAttachmentResponse)
+                        .toList();
+
         return MessageResponse.builder()
                 .id(message.getId())
                 .content(message.getContent())
@@ -345,6 +354,7 @@ public class MessageService {
                 .edited(edited)
                 .deleted(message.isDeleted())
                 .status(computeStatus(message.getId()))
+                .attachments(attachments)
                 .build();
     }
 }

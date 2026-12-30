@@ -6,6 +6,7 @@ import com.chatsphere.chatsphere_backend.message.dto.MessageResponse;
 import com.chatsphere.chatsphere_backend.message.dto.MessageSocketEvent;
 import com.chatsphere.chatsphere_backend.message.dto.SendMessageRequest;
 import com.chatsphere.chatsphere_backend.message.dto.UpdateMessageRequest;
+import com.chatsphere.chatsphere_backend.message.service.AttachmentService;
 import com.chatsphere.chatsphere_backend.message.service.MessageService;
 import com.chatsphere.chatsphere_backend.notification.service.NotificationService;
 
@@ -14,10 +15,12 @@ import lombok.RequiredArgsConstructor;
 
 import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 @RestController
 @RequestMapping("/api/messages")
@@ -25,6 +28,7 @@ import org.springframework.web.bind.annotation.*;
 public class MessageController {
 
     private final MessageService messageService;
+    private final AttachmentService attachmentService;
     private final NotificationService notificationService;
     private final SimpMessagingTemplate messagingTemplate;
 
@@ -38,6 +42,34 @@ public class MessageController {
                 authentication.getName(),
                 request.getConversationId(),
                 request.getContent()
+        );
+
+        messagingTemplate.convertAndSend(
+                "/topic/conversations/" + response.getConversationId(),
+                MessageSocketEvent.ofMessage(
+                        MessageEventType.MESSAGE_CREATED,
+                        response
+                )
+        );
+
+        notificationService.notifyNewMessage(response);
+
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
+    // Upload a file/image attachment as a new message and broadcast over STOMP
+    @PostMapping(value = "/attachments", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<MessageResponse> sendAttachment(
+            @RequestParam("conversationId") Long conversationId,
+            @RequestParam("file") MultipartFile file,
+            @RequestParam(value = "content", required = false) String content,
+            Authentication authentication
+    ) {
+        MessageResponse response = attachmentService.uploadAttachment(
+                authentication.getName(),
+                conversationId,
+                file,
+                content
         );
 
         messagingTemplate.convertAndSend(

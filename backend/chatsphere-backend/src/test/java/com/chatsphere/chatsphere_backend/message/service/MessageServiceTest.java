@@ -8,6 +8,7 @@ import com.chatsphere.chatsphere_backend.message.dto.MessageReceiptResponse;
 import com.chatsphere.chatsphere_backend.message.dto.MessageResponse;
 import com.chatsphere.chatsphere_backend.message.entity.Message;
 import com.chatsphere.chatsphere_backend.message.entity.MessageReceipt;
+import com.chatsphere.chatsphere_backend.message.repository.MessageAttachmentRepository;
 import com.chatsphere.chatsphere_backend.message.repository.MessageReceiptRepository;
 import com.chatsphere.chatsphere_backend.message.repository.MessageRepository;
 import com.chatsphere.chatsphere_backend.user.entity.User;
@@ -30,6 +31,7 @@ import static org.mockito.Mockito.*;
 class MessageServiceTest {
 
     @Mock private MessageRepository messageRepository;
+    @Mock private MessageAttachmentRepository messageAttachmentRepository;
     @Mock private MessageReceiptRepository messageReceiptRepository;
     @Mock private ConversationRepository conversationRepository;
     @Mock private ConversationMemberRepository conversationMemberRepository;
