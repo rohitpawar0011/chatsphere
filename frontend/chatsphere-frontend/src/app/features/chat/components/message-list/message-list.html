@@ -1,4 +1,3 @@
-
 <div
   #messageContainer
   class="flex-1 min-h-0 overflow-y-auto p-6 space-y-5"
@@ -19,17 +18,19 @@
             class="flex items-center gap-1 opacity-0 transition-opacity
                    group-hover:opacity-100 focus-within:opacity-100"
           >
-            <button
-              type="button"
-              title="Edit message"
-              aria-label="Edit message"
-              (click)="startEdit(message)"
-              class="p-1.5 rounded-lg text-slate-400
-                     hover:text-violet-600 hover:bg-violet-50
-                     transition-colors"
-            >
-              <svg lucidePencil [size]="15" [strokeWidth]="2"></svg>
-            </button>
+            @if (message.content) {
+              <button
+                type="button"
+                title="Edit message"
+                aria-label="Edit message"
+                (click)="startEdit(message)"
+                class="p-1.5 rounded-lg text-slate-400
+                       hover:text-violet-600 hover:bg-violet-50
+                       transition-colors"
+              >
+                <svg lucidePencil [size]="15" [strokeWidth]="2"></svg>
+              </button>
+            }
 
             <button
               type="button"
@@ -106,9 +107,82 @@
 
           } @else {
 
-            <p class="text-sm whitespace-pre-wrap break-words">
-              {{ message.content }}
-            </p>
+            <!-- Attachments -->
+            @if (message.attachments && message.attachments.length > 0) {
+              <div class="space-y-2" [class.mb-2]="message.content">
+                @for (attachment of message.attachments; track attachment.id) {
+                  @if (isImageAttachment(attachment)) {
+                    @if (attachmentUrls()[attachment.id]; as imgSrc) {
+                      <button
+                        type="button"
+                        (click)="openLightbox(attachment)"
+                        [attr.aria-label]="'Preview ' + attachment.originalFileName"
+                        class="block overflow-hidden rounded-xl border border-black/10
+                               focus:outline-none focus:ring-2 focus:ring-violet-300"
+                      >
+                        <img
+                          [src]="imgSrc"
+                          [alt]="attachment.originalFileName"
+                          class="max-h-60 max-w-full object-cover rounded-xl"
+                        />
+                      </button>
+                    } @else {
+                      <div
+                        class="flex items-center gap-2 rounded-xl px-3 py-4 text-xs"
+                        [class.bg-white/15]="message.sender === 'me'"
+                        [class.bg-slate-100]="message.sender === 'other'"
+                      >
+                        <span>Loading image {{ attachment.originalFileName }}...</span>
+                      </div>
+                    }
+                  } @else {
+                    <!-- Downloadable File Card -->
+                    <div
+                      class="flex items-center gap-3 rounded-xl px-3 py-2.5 min-w-[210px]"
+                      [class.bg-white/15]="message.sender === 'me'"
+                      [class.bg-slate-100]="message.sender === 'other'"
+                    >
+                      <div
+                        class="w-9 h-9 rounded-lg flex items-center justify-center shrink-0"
+                        [class.bg-white/20]="message.sender === 'me'"
+                        [class.bg-violet-100]="message.sender === 'other'"
+                        [class.text-violet-700]="message.sender === 'other'"
+                      >
+                        <svg lucideFileText [size]="18" [strokeWidth]="2"></svg>
+                      </div>
+
+                      <div class="flex-1 min-w-0">
+                        <p class="text-xs font-semibold truncate">
+                          {{ attachment.originalFileName }}
+                        </p>
+                        <p class="text-[11px] opacity-75">
+                          {{ formatSize(attachment.fileSize) }}
+                        </p>
+                      </div>
+
+                      <button
+                        type="button"
+                        [attr.aria-label]="'Download ' + attachment.originalFileName"
+                        title="Download file"
+                        [disabled]="downloadingId() === attachment.id"
+                        (click)="downloadAttachment(attachment)"
+                        class="p-1.5 rounded-lg transition-colors shrink-0 disabled:opacity-50"
+                        [class.hover:bg-white/20]="message.sender === 'me'"
+                        [class.hover:bg-slate-200]="message.sender === 'other'"
+                      >
+                        <svg lucideDownload [size]="16" [strokeWidth]="2"></svg>
+                      </button>
+                    </div>
+                  }
+                }
+              </div>
+            }
+
+            @if (message.content) {
+              <p class="text-sm whitespace-pre-wrap break-words">
+                {{ message.content }}
+              </p>
+            }
 
             <div class="flex items-center justify-end gap-2 mt-1">
 
@@ -155,3 +229,53 @@
   }
 
 </div>
+
+<!-- Image Lightbox Modal -->
+@if (lightboxAttachment(); as preview) {
+  <div
+    role="dialog"
+    aria-modal="true"
+    [attr.aria-label]="'Image preview: ' + preview.originalFileName"
+    class="fixed inset-0 z-50 flex flex-col items-center justify-center bg-slate-950/85 p-4"
+    (click)="closeLightbox()"
+    (keydown)="onLightboxKeydown($event)"
+  >
+    <div
+      class="w-full max-w-4xl flex items-center justify-between gap-4 mb-3 text-white"
+      (click)="$event.stopPropagation()"
+    >
+      <div class="min-w-0">
+        <p class="text-sm font-semibold truncate">{{ preview.originalFileName }}</p>
+        <p class="text-xs text-slate-300">{{ formatSize(preview.fileSize) }}</p>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <button
+          type="button"
+          (click)="downloadAttachment(preview)"
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/15
+                 hover:bg-white/25 text-xs font-semibold text-white"
+        >
+          <svg lucideDownload [size]="15" [strokeWidth]="2"></svg>
+          <span>Download</span>
+        </button>
+        <button
+          type="button"
+          aria-label="Close image preview"
+          (click)="closeLightbox()"
+          class="p-2 rounded-lg bg-white/15 hover:bg-white/25 text-white"
+        >
+          <svg lucideX [size]="18" [strokeWidth]="2"></svg>
+        </button>
+      </div>
+    </div>
+
+    @if (attachmentUrls()[preview.id]; as fullSrc) {
+      <img
+        [src]="fullSrc"
+        [alt]="preview.originalFileName"
+        class="max-h-[80vh] max-w-full rounded-xl object-contain shadow-2xl"
+        (click)="$event.stopPropagation()"
+      />
+    }
+  </div>
+}

@@ -1,6 +1,6 @@
-
 import {
   Component,
+  OnDestroy,
   inject,
   ElementRef,
   ViewChild,
@@ -16,13 +16,16 @@ import {
   LucidePencil,
   LucideTrash2,
   LucideCheck,
-  LucideX
+  LucideX,
+  LucideFileText,
+  LucideDownload
 } from '@lucide/angular';
 
 import { RelativeTimePipe } from '../../../../shared/pipes/relative-time-pipe';
 import { ConfirmationDialog } from '../../../../shared/components/confirmation-dialog/confirmation-dialog';
-import { Message } from '../../models/chat.models';
+import { Message, MessageAttachment } from '../../models/chat.models';
 import { ChatService } from '../../services/chat';
+import { formatFileSize } from '../message-input/message-input';
 
 @Component({
   selector: 'app-message-list',
@@ -34,12 +37,14 @@ import { ChatService } from '../../services/chat';
     LucidePencil,
     LucideTrash2,
     LucideCheck,
-    LucideX
+    LucideX,
+    LucideFileText,
+    LucideDownload
   ],
   templateUrl: './message-list.html',
   styleUrl: './message-list.css'
 })
-export class MessageList {
+export class MessageList implements OnDestroy {
 
   protected readonly chatService = inject(ChatService);
   private readonly dialog = inject(MatDialog);
@@ -49,6 +54,12 @@ export class MessageList {
   protected readonly editDraft = signal('');
   protected readonly isSavingEdit = signal(false);
   protected readonly editError = signal('');
+
+  protected readonly attachmentUrls = signal<Record<number, string>>({});
+  protected readonly lightboxAttachment = signal<MessageAttachment | null>(null);
+  protected readonly downloadingId = signal<number | null>(null);
+
+  private readonly requestedAttachmentIds = new Set<number>();
 
   @ViewChild('messageContainer')
   private messageContainer?: ElementRef<HTMLDivElement>;
@@ -61,11 +72,22 @@ export class MessageList {
     effect(() => {
       const conversation = this.chatService.selectedConversation();
       const conversationId = conversation?.id ?? null;
-      const messageCount = conversation?.messages.length ?? 0;
+      const messages = conversation?.messages ?? [];
+      const messageCount = messages.length;
+
+      // Lazily fetch authorized blobs for any image attachments.
+      messages.forEach(message => {
+        message.attachments?.forEach(attachment => {
+          if (this.isImageAttachment(attachment)) {
+            this.ensureImageLoaded(attachment);
+          }
+        });
+      });
 
       // Cancel active edit when switching conversations.
       if (conversationId !== this.lastConversationId) {
         this.cancelEdit();
+        this.closeLightbox();
       }
 
       const shouldScroll =
@@ -93,6 +115,94 @@ export class MessageList {
       });
     });
 
+  }
+
+  ngOnDestroy(): void {
+    const urls = this.attachmentUrls();
+    Object.values(urls).forEach(url => {
+      if (typeof URL.revokeObjectURL === 'function') {
+        URL.revokeObjectURL(url);
+      }
+    });
+  }
+
+  isImageAttachment(attachment: MessageAttachment): boolean {
+    return attachment.contentType.toLowerCase().startsWith('image/');
+  }
+
+  formatSize(bytes: number): string {
+    return formatFileSize(bytes);
+  }
+
+  openLightbox(attachment: MessageAttachment): void {
+    if (!this.attachmentUrls()[attachment.id]) {
+      this.ensureImageLoaded(attachment);
+    }
+    this.lightboxAttachment.set(attachment);
+  }
+
+  closeLightbox(): void {
+    this.lightboxAttachment.set(null);
+  }
+
+  onLightboxKeydown(event: KeyboardEvent): void {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      this.closeLightbox();
+    }
+  }
+
+  downloadAttachment(attachment: MessageAttachment): void {
+    if (this.downloadingId() !== null) {
+      return;
+    }
+
+    this.downloadingId.set(attachment.id);
+
+    this.chatService.downloadAttachmentBlob(attachment.id).subscribe({
+      next: (blob) => {
+        this.downloadingId.set(null);
+        if (typeof URL.createObjectURL !== 'function') {
+          return;
+        }
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download = attachment.originalFileName;
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      },
+      error: (err) => {
+        this.downloadingId.set(null);
+        console.error('Failed to download attachment:', err);
+      }
+    });
+  }
+
+  private ensureImageLoaded(attachment: MessageAttachment): void {
+    if (this.requestedAttachmentIds.has(attachment.id)) {
+      return;
+    }
+    this.requestedAttachmentIds.add(attachment.id);
+
+    this.chatService.downloadAttachmentBlob(attachment.id).subscribe({
+      next: (blob) => {
+        if (typeof URL.createObjectURL !== 'function') {
+          return;
+        }
+        const objectUrl = URL.createObjectURL(blob);
+        this.attachmentUrls.update(map => ({
+          ...map,
+          [attachment.id]: objectUrl
+        }));
+      },
+      error: (err) => {
+        this.requestedAttachmentIds.delete(attachment.id);
+        console.error('Failed to load image attachment:', err);
+      }
+    });
   }
 
   startEdit(message: Message): void {

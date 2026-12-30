@@ -36,6 +36,7 @@ describe('ChatWindow', () => {
           provide: ChatService,
           useValue: {
             selectedConversation: selectedConversation.asReadonly(),
+            selectedConversationId: signal<string | null>('10').asReadonly(),
             clearSelectedConversation: vi.fn(),
             searchUsers: vi.fn(() => of([])),
             addOrUpdateGroupConversation: vi.fn(),
@@ -43,6 +44,8 @@ describe('ChatWindow', () => {
             sendMessage: vi.fn(() => true),
             sendTyping: vi.fn(() => true),
             getTypingLabel: vi.fn(() => typingLabel()),
+            uploadAttachment: vi.fn(() => of({})),
+            downloadAttachmentBlob: vi.fn(() => of(new Blob())),
             editMessage: vi.fn(() => of({})),
             deleteMessage: vi.fn(() => of(undefined))
           }
