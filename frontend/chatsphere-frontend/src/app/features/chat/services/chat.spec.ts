@@ -447,4 +447,48 @@ describe('ChatService', () => {
       vi.useRealTimers();
     }
   });
+
+  it('should upload an attachment message and download an attachment blob', () => {
+    const file = new File(['hello'], 'notes.txt', { type: 'text/plain' });
+
+    service.uploadAttachment('10', file, 'See attached').subscribe();
+    const uploadReq = httpMock.expectOne(`${environment.apiUrl}/messages/attachments`);
+    expect(uploadReq.request.method).toBe('POST');
+    expect(uploadReq.request.body instanceof FormData).toBe(true);
+    uploadReq.flush({
+      id: 300,
+      content: 'See attached',
+      senderId: 1,
+      senderName: 'Alice',
+      senderProfilePicture: null,
+      conversationId: 10,
+      createdAt: '2026-01-01T12:00:00',
+      updatedAt: '2026-01-01T12:00:00',
+      edited: false,
+      deleted: false,
+      status: 'sent',
+      attachments: [
+        {
+          id: 55,
+          originalFileName: 'notes.txt',
+          contentType: 'text/plain',
+          fileSize: 5,
+          url: '/api/attachments/55/download',
+          createdAt: '2026-01-01T12:00:00'
+        }
+      ]
+    });
+
+    const added = service.selectedConversation()?.messages.find(m => m.id === '300');
+    expect(added?.attachments?.length).toBe(1);
+    expect(added?.attachments?.[0].originalFileName).toBe('notes.txt');
+
+    let blobResult: Blob | undefined;
+    service.downloadAttachmentBlob(55).subscribe(blob => (blobResult = blob));
+    const dlReq = httpMock.expectOne(`${environment.apiUrl}/attachments/55/download`);
+    expect(dlReq.request.method).toBe('GET');
+    expect(dlReq.request.responseType).toBe('blob');
+    dlReq.flush(new Blob(['hello'], { type: 'text/plain' }));
+    expect(blobResult).toBeDefined();
+  });
 });

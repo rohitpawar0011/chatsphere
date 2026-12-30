@@ -8,6 +8,15 @@ export type MessageEventType =
   | 'MESSAGE_DELIVERED'
   | 'MESSAGE_READ';
 
+export interface MessageAttachment {
+  id: number;
+  originalFileName: string;
+  contentType: string;
+  fileSize: number;
+  url: string;
+  createdAt: string;
+}
+
 export interface Message {
   id: string;
   content: string;
@@ -21,6 +30,7 @@ export interface Message {
   updatedAt?: Date;
   edited?: boolean;
   deleted?: boolean;
+  attachments?: MessageAttachment[];
 }
 
 export interface PresenceState {
@@ -87,6 +97,7 @@ export interface IncomingChatMessage {
   edited?: boolean;
   deleted: boolean;
   status?: MessageStatus;
+  attachments?: MessageAttachment[];
 }
 
 export interface MessageReceiptEvent {
@@ -116,6 +127,7 @@ export interface MessageResponse {
   edited?: boolean;
   deleted: boolean;
   status?: MessageStatus;
+  attachments?: MessageAttachment[];
 }
 
 export interface MessagePageResponse {

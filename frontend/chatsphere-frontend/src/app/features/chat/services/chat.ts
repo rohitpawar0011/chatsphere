@@ -6,8 +6,10 @@ import {
   computed,
   effect
 } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
 import { Observable, map, of, tap } from 'rxjs';
 
+import { environment } from '../../../../environments/environment';
 import { Api } from '../../../core/services/api';
 import { AuthService } from '../../../core/services/auth';
 import { Websocket } from '../../../core/services/websocket';
@@ -36,6 +38,7 @@ import {
 export class ChatService {
 
   private readonly api = inject(Api);
+  private readonly http = inject(HttpClient);
   private readonly authService = inject(AuthService);
   private readonly websocket = inject(Websocket);
 
@@ -186,7 +189,7 @@ export class ChatService {
                   ...conversation,
                   messages,
                   lastMessage: messages.length > 0
-                    ? messages[messages.length - 1].content
+                    ? this.getMessagePreview(messages[messages.length - 1])
                     : '',
                   updatedAt: messages.length > 0
                     ? messages[messages.length - 1].createdAt
@@ -412,7 +415,8 @@ export class ChatService {
       senderProfilePicture: message.senderProfilePicture,
       updatedAt: new Date(message.updatedAt),
       edited: message.edited ?? false,
-      deleted: message.deleted
+      deleted: message.deleted,
+      attachments: message.attachments ?? []
     };
   }
 
@@ -491,7 +495,7 @@ export class ChatService {
         return {
           ...conversation,
           messages,
-          lastMessage: newMessage.content,
+          lastMessage: this.getMessagePreview(newMessage),
           updatedAt: newMessage.createdAt
         };
       })
@@ -533,7 +537,7 @@ export class ChatService {
         return {
           ...conversation,
           messages,
-          lastMessage: lastMessage.content,
+          lastMessage: this.getMessagePreview(lastMessage),
           updatedAt: conversation.updatedAt
         };
       })
@@ -560,7 +564,7 @@ export class ChatService {
           ...conversation,
           messages,
           lastMessage: messages.length > 0
-            ? messages[messages.length - 1].content
+            ? this.getMessagePreview(messages[messages.length - 1])
             : '',
           updatedAt: messages.length > 0
             ? messages[messages.length - 1].createdAt
@@ -794,6 +798,48 @@ export class ChatService {
       return false;
     }
     return this.websocket.sendTyping(conversationId, isTyping);
+  }
+
+  // Upload a file or image attachment as a message (deduped against STOMP echo).
+  uploadAttachment(
+    conversationId: string | number,
+    file: File,
+    content?: string
+  ): Observable<MessageResponse> {
+    const currentUserId = this.authService.currentUser()?.id;
+    const formData = new FormData();
+    formData.append('conversationId', String(conversationId));
+    formData.append('file', file);
+    if (content && content.trim()) {
+      formData.append('content', content.trim());
+    }
+
+    return this.api.post<MessageResponse>('messages/attachments', formData).pipe(
+      tap(response => {
+        if (currentUserId != null) {
+          this.handleIncomingMessage(response, currentUserId);
+        }
+      })
+    );
+  }
+
+  // Download an attachment file as an authenticated Blob (JWT added by authInterceptor).
+  downloadAttachmentBlob(attachmentId: number): Observable<Blob> {
+    return this.http.get(
+      `${environment.apiUrl}/attachments/${attachmentId}/download`,
+      { responseType: 'blob' }
+    );
+  }
+
+  private getMessagePreview(message: Message): string {
+    if (message.content) {
+      return message.content;
+    }
+    const firstAttachment = message.attachments?.[0];
+    if (firstAttachment) {
+      return `📎 ${firstAttachment.originalFileName}`;
+    }
+    return '';
   }
 
   // Send message through WebSocket.
