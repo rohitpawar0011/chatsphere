@@ -87,17 +87,32 @@
               (click)="openNotification(notification)"
             >
 
-              <p class="text-sm font-semibold text-slate-800">
-                {{ notification.title }}
-              </p>
+              <div class="flex items-start justify-between gap-2">
+                <p class="text-sm font-semibold text-slate-800">
+                  {{ notification.title }}
+                </p>
+                @if (!notification.read) {
+                  <span
+                    aria-label="Unread"
+                    class="mt-1.5 w-2 h-2 rounded-full bg-violet-600 shrink-0"
+                  ></span>
+                }
+              </div>
 
               <p class="text-sm text-slate-600 mt-1">
                 {{ notification.message }}
               </p>
 
-              <p class="text-xs text-slate-400 mt-2">
-                {{ notification.createdAt | date:'short' }}
-              </p>
+              <div class="flex items-center justify-between gap-2 mt-2">
+                <p class="text-xs text-slate-400">
+                  {{ notification.createdAt | relativeTime }}
+                </p>
+                @if (!notification.read) {
+                  <span class="text-[11px] font-medium text-violet-600">
+                    Mark as read
+                  </span>
+                }
+              </div>
 
             </div>
 

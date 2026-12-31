@@ -1,10 +1,14 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Api } from './api';
 
+export type NotificationType = 'NEW_MESSAGE' | 'GROUP_INVITE' | 'CONTACT_ADDED';
+
 export interface AppNotification {
   id: string;
+  type?: NotificationType;
   title: string;
   message: string;
+  referenceId?: number | null;
   conversationId?: number | null;
   messageId?: number | null;
   createdAt: Date;
@@ -13,21 +17,27 @@ export interface AppNotification {
 
 export interface IncomingNotification {
   id?: number | string;
+  type?: NotificationType;
   title: string;
   message: string;
+  referenceId?: number | null;
   conversationId?: number | null;
   messageId?: number | null;
   read?: boolean;
+  isRead?: boolean;
   createdAt?: string | Date;
 }
 
 interface NotificationResponse {
   id: number;
+  type?: NotificationType;
   title: string;
   message: string;
+  referenceId?: number | null;
   conversationId: number | null;
   messageId: number | null;
   read: boolean;
+  isRead?: boolean;
   createdAt: string;
 }
 
@@ -73,12 +83,14 @@ export class Notification {
 
     const mapped: AppNotification = {
       id,
+      type: notification.type,
       title: notification.title,
       message: notification.message,
+      referenceId: notification.referenceId ?? null,
       conversationId: notification.conversationId ?? null,
       messageId: notification.messageId ?? null,
       createdAt,
-      read: notification.read ?? false
+      read: notification.isRead ?? notification.read ?? false
     };
 
     // Deduplicate by notification id.
@@ -113,7 +125,7 @@ export class Notification {
     );
 
     if (/^\d+$/.test(id)) {
-      this.api.put<NotificationResponse>(`notifications/${id}/read`, {}).subscribe({
+      this.api.patch<NotificationResponse>(`notifications/${id}/read`, {}).subscribe({
         error: (error) => {
           console.error('Failed to mark notification as read:', error);
           this._notifications.update(current =>
@@ -138,7 +150,7 @@ export class Notification {
       }))
     );
 
-    this.api.put<void>('notifications/read-all', {}).subscribe({
+    this.api.patch<void>('notifications/read-all', {}).subscribe({
       error: (error) => {
         console.error('Failed to mark all notifications as read:', error);
         this._notifications.set(previous);
@@ -184,12 +196,14 @@ export class Notification {
   private mapResponse(item: NotificationResponse): AppNotification {
     return {
       id: String(item.id),
+      type: item.type,
       title: item.title,
       message: item.message,
+      referenceId: item.referenceId ?? null,
       conversationId: item.conversationId,
       messageId: item.messageId,
       createdAt: new Date(item.createdAt),
-      read: item.read
+      read: item.isRead ?? item.read
     };
   }
 }

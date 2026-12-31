@@ -1,5 +1,4 @@
 import { Component, inject } from '@angular/core';
-import { DatePipe } from '@angular/common';
 import { Router } from '@angular/router';
 
 import { MatButtonModule } from '@angular/material/button';
@@ -9,6 +8,7 @@ import { LucideBell } from '@lucide/angular';
 
 import { ConfirmationDialog } from '../../shared/components/confirmation-dialog/confirmation-dialog';
 import { Avatar } from '../../shared/components/avatar/avatar';
+import { RelativeTimePipe } from '../../shared/pipes/relative-time-pipe';
 import { AppNotification, Notification } from '../../core/services/notification';
 import { AuthService } from '../../core/services/auth';
 import { ChatService } from '../../features/chat/services/chat';
@@ -17,7 +17,7 @@ import { ChatService } from '../../features/chat/services/chat';
   selector: 'app-header',
   standalone: true,
   imports: [
-    DatePipe,
+    RelativeTimePipe,
     MatButtonModule,
     MatMenuModule,
     MatDialogModule,
@@ -38,8 +38,14 @@ export class Header {
   openNotification(notification: AppNotification): void {
     this.notificationService.markAsRead(notification.id);
 
-    if (notification.conversationId != null) {
-      this.chatService.selectConversation(String(notification.conversationId));
+    if (notification.type === 'CONTACT_ADDED') {
+      void this.router.navigate(['/contacts']);
+      return;
+    }
+
+    const conversationId = notification.conversationId ?? notification.referenceId;
+    if (conversationId != null) {
+      this.chatService.selectConversation(String(conversationId));
       void this.router.navigate(['/chat']);
     }
   }
