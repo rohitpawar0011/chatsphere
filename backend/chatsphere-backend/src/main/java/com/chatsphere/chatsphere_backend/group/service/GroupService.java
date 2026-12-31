@@ -12,6 +12,7 @@ import com.chatsphere.chatsphere_backend.group.dto.CreateGroupRequest;
 import com.chatsphere.chatsphere_backend.group.dto.GroupDetailsResponse;
 import com.chatsphere.chatsphere_backend.group.dto.GroupMemberResponse;
 import com.chatsphere.chatsphere_backend.group.dto.UpdateGroupRequest;
+import com.chatsphere.chatsphere_backend.notification.service.NotificationService;
 import com.chatsphere.chatsphere_backend.user.entity.User;
 import com.chatsphere.chatsphere_backend.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
@@ -40,6 +41,7 @@ public class GroupService {
     private final ConversationRepository conversationRepository;
     private final ConversationMemberRepository conversationMemberRepository;
     private final UserRepository userRepository;
+    private final NotificationService notificationService;
 
     // Create a group conversation with the creator assigned as ADMIN
     public GroupDetailsResponse createGroup(
@@ -160,6 +162,17 @@ public class GroupService {
             conversationMemberRepository.saveAll(memberships);
             group.setUpdatedAt(LocalDateTime.now());
             conversationRepository.save(group);
+
+            for (User addedUser : usersToAdd) {
+                if (!addedUser.getId().equals(currentUser.getId())) {
+                    notificationService.notifyGroupInvite(
+                            addedUser,
+                            group.getName(),
+                            group.getId(),
+                            currentUser.getDisplayName()
+                    );
+                }
+            }
         }
 
         return toDetailsResponse(group);

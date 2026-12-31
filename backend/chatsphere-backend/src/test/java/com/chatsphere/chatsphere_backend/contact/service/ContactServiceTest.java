@@ -4,6 +4,7 @@ import com.chatsphere.chatsphere_backend.contact.dto.AddContactRequest;
 import com.chatsphere.chatsphere_backend.contact.dto.ContactResponse;
 import com.chatsphere.chatsphere_backend.contact.entity.Contact;
 import com.chatsphere.chatsphere_backend.contact.repository.ContactRepository;
+import com.chatsphere.chatsphere_backend.notification.service.NotificationService;
 import com.chatsphere.chatsphere_backend.user.entity.User;
 import com.chatsphere.chatsphere_backend.user.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -29,6 +30,7 @@ class ContactServiceTest {
 
     @Mock private ContactRepository contactRepository;
     @Mock private UserRepository userRepository;
+    @Mock private NotificationService notificationService;
 
     @InjectMocks
     private ContactService contactService;
@@ -121,6 +123,7 @@ class ContactServiceTest {
         assertEquals(20L, response.getId());
         assertEquals(2L, response.getContactUserId());
         assertEquals("Bestie", response.getNickname());
+        verify(notificationService).notifyContactAdded(bob, "Alice", 1L);
     }
 
     @Test

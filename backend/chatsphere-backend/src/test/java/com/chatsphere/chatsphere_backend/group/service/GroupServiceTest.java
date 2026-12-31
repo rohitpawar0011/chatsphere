@@ -11,6 +11,7 @@ import com.chatsphere.chatsphere_backend.group.dto.AddMembersRequest;
 import com.chatsphere.chatsphere_backend.group.dto.CreateGroupRequest;
 import com.chatsphere.chatsphere_backend.group.dto.GroupDetailsResponse;
 import com.chatsphere.chatsphere_backend.group.dto.UpdateGroupRequest;
+import com.chatsphere.chatsphere_backend.notification.service.NotificationService;
 import com.chatsphere.chatsphere_backend.user.entity.User;
 import com.chatsphere.chatsphere_backend.user.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -39,6 +40,7 @@ class GroupServiceTest {
     @Mock private ConversationRepository conversationRepository;
     @Mock private ConversationMemberRepository conversationMemberRepository;
     @Mock private UserRepository userRepository;
+    @Mock private NotificationService notificationService;
 
     @InjectMocks
     private GroupService groupService;
@@ -229,6 +231,7 @@ class GroupServiceTest {
         assertEquals(1, captor.getValue().size());
         assertEquals(3L, captor.getValue().get(0).getUser().getId());
         assertEquals("MEMBER", captor.getValue().get(0).getRole());
+        verify(notificationService).notifyGroupInvite(carol, "Core Team", 100L, "Alice");
     }
 
     @Test

@@ -4,6 +4,7 @@ import com.chatsphere.chatsphere_backend.contact.dto.AddContactRequest;
 import com.chatsphere.chatsphere_backend.contact.dto.ContactResponse;
 import com.chatsphere.chatsphere_backend.contact.entity.Contact;
 import com.chatsphere.chatsphere_backend.contact.repository.ContactRepository;
+import com.chatsphere.chatsphere_backend.notification.service.NotificationService;
 import com.chatsphere.chatsphere_backend.user.entity.User;
 import com.chatsphere.chatsphere_backend.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
@@ -23,6 +24,7 @@ public class ContactService {
 
     private final ContactRepository contactRepository;
     private final UserRepository userRepository;
+    private final NotificationService notificationService;
 
     // List all saved contacts for the authenticated user
     @Transactional(readOnly = true)
@@ -81,6 +83,11 @@ public class ContactService {
                 .build();
 
         Contact saved = contactRepository.save(contact);
+        notificationService.notifyContactAdded(
+                targetUser,
+                owner.getDisplayName(),
+                owner.getId()
+        );
         return toResponse(saved);
     }
 
