@@ -30,11 +30,19 @@ public class Notification {
     @JoinColumn(name = "recipient_id", nullable = false)
     private User recipient;
 
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 30)
+    @Builder.Default
+    private NotificationType type = NotificationType.NEW_MESSAGE;
+
     @Column(nullable = false, length = 150)
     private String title;
 
     @Column(nullable = false, length = 500)
     private String message;
+
+    @Column(name = "reference_id")
+    private Long referenceId;
 
     @Column(name = "conversation_id")
     private Long conversationId;

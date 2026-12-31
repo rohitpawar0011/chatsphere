@@ -8,6 +8,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/notifications")
@@ -18,10 +19,37 @@ public class NotificationController {
 
     @GetMapping
     public ResponseEntity<List<NotificationResponse>> getNotifications(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "50") int size,
             Authentication authentication
     ) {
         return ResponseEntity.ok(
-                notificationService.getUserNotifications(authentication.getName())
+                notificationService.getUserNotifications(
+                        authentication.getName(),
+                        page,
+                        size
+                )
+        );
+    }
+
+    @GetMapping("/unread-count")
+    public ResponseEntity<Map<String, Long>> getUnreadCount(
+            Authentication authentication
+    ) {
+        long count = notificationService.getUnreadCount(authentication.getName());
+        return ResponseEntity.ok(Map.of("unreadCount", count));
+    }
+
+    @PatchMapping("/{notificationId}/read")
+    public ResponseEntity<NotificationResponse> markAsReadPatch(
+            @PathVariable Long notificationId,
+            Authentication authentication
+    ) {
+        return ResponseEntity.ok(
+                notificationService.markAsRead(
+                        authentication.getName(),
+                        notificationId
+                )
         );
     }
 
@@ -36,6 +64,12 @@ public class NotificationController {
                         notificationId
                 )
         );
+    }
+
+    @PatchMapping("/read-all")
+    public ResponseEntity<Void> markAllAsReadPatch(Authentication authentication) {
+        notificationService.markAllAsRead(authentication.getName());
+        return ResponseEntity.noContent().build();
     }
 
     @PutMapping("/read-all")
