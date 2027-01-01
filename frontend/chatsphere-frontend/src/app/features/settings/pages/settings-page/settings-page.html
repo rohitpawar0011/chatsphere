@@ -1,1 +1,94 @@
-<p>settings-page works!</p>
+<div class="h-full overflow-y-auto bg-slate-50 dark:bg-slate-950 p-4 sm:p-8">
+  <div class="max-w-3xl mx-auto space-y-6">
+
+    <!-- Header -->
+    <div class="flex flex-wrap items-center justify-between gap-4">
+      <div>
+        <h1 class="text-2xl font-bold text-slate-900 dark:text-slate-100">
+          Settings
+        </h1>
+        <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">
+          Manage your account, appearance, notifications, and privacy preferences.
+        </p>
+      </div>
+
+      <a
+        routerLink="/chat"
+        class="text-sm font-medium text-violet-600 dark:text-violet-400 hover:underline shrink-0"
+      >
+        ← Back to Chats
+      </a>
+    </div>
+
+    <!-- Account Settings -->
+    <app-account-settings />
+
+    <!-- Appearance / Theme -->
+    <section class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-6 space-y-4">
+      <div>
+        <h2 class="text-base font-semibold text-slate-900 dark:text-slate-100">
+          Appearance
+        </h2>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+          Choose how ChatSphere looks on this device.
+        </p>
+      </div>
+
+      <div class="grid grid-cols-2 gap-3">
+        <button
+          type="button"
+          (click)="setTheme('light')"
+          [attr.aria-pressed]="settingsService.theme() === 'light'"
+          class="flex items-center justify-center gap-2 rounded-xl border px-4 py-3
+                 text-sm font-semibold transition-colors"
+          [class.border-violet-600]="settingsService.theme() === 'light'"
+          [class.bg-violet-50]="settingsService.theme() === 'light'"
+          [class.text-violet-700]="settingsService.theme() === 'light'"
+          [class.border-slate-200]="settingsService.theme() !== 'light'"
+          [class.dark:border-slate-700]="settingsService.theme() !== 'light'"
+          [class.text-slate-700]="settingsService.theme() !== 'light'"
+          [class.dark:text-slate-300]="settingsService.theme() !== 'light'"
+        >
+          <svg lucideSun [size]="18" [strokeWidth]="2"></svg>
+          <span>Light</span>
+        </button>
+
+        <button
+          type="button"
+          (click)="setTheme('dark')"
+          [attr.aria-pressed]="settingsService.theme() === 'dark'"
+          class="flex items-center justify-center gap-2 rounded-xl border px-4 py-3
+                 text-sm font-semibold transition-colors"
+          [class.border-violet-500]="settingsService.theme() === 'dark'"
+          [class.bg-violet-950/60]="settingsService.theme() === 'dark'"
+          [class.text-violet-300]="settingsService.theme() === 'dark'"
+          [class.border-slate-200]="settingsService.theme() !== 'dark'"
+          [class.dark:border-slate-700]="settingsService.theme() !== 'dark'"
+          [class.text-slate-700]="settingsService.theme() !== 'dark'"
+          [class.dark:text-slate-300]="settingsService.theme() !== 'dark'"
+        >
+          <svg lucideMoon [size]="18" [strokeWidth]="2"></svg>
+          <span>Dark</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- Notification Preferences -->
+    <app-notification-settings />
+
+    <!-- Privacy Preferences -->
+    <app-privacy-settings />
+
+    <!-- Reset Preferences -->
+    <div class="flex justify-end">
+      <button
+        type="button"
+        (click)="resetDefaults()"
+        class="text-xs font-medium text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 underline"
+      >
+        Reset preferences to defaults
+      </button>
+    </div>
+
+  </div>
+</div>

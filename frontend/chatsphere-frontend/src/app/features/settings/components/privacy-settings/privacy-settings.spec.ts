@@ -1,22 +1,31 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 
+import { SettingsService } from '../../services/settings.service';
 import { PrivacySettings } from './privacy-settings';
 
 describe('PrivacySettings', () => {
-  let component: PrivacySettings;
   let fixture: ComponentFixture<PrivacySettings>;
+  let settingsService: SettingsService;
 
   beforeEach(async () => {
+    localStorage.clear();
     await TestBed.configureTestingModule({
-      imports: [PrivacySettings],
+      imports: [PrivacySettings]
     }).compileComponents();
 
+    settingsService = TestBed.inject(SettingsService);
     fixture = TestBed.createComponent(PrivacySettings);
-    component = fixture.componentInstance;
-    await fixture.whenStable();
+    fixture.detectChanges();
   });
 
-  it('should create', () => {
-    expect(component).toBeTruthy();
+  it('should toggle privacy preferences', () => {
+    const checkbox = fixture.nativeElement.querySelector(
+      'input[aria-label="Read receipts"]'
+    ) as HTMLInputElement;
+    expect(checkbox.checked).toBe(true);
+
+    checkbox.click();
+    fixture.detectChanges();
+    expect(settingsService.privacy().readReceipts).toBe(false);
   });
 });

@@ -1,22 +1,31 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 
+import { SettingsService } from '../../services/settings.service';
 import { NotificationSettings } from './notification-settings';
 
 describe('NotificationSettings', () => {
-  let component: NotificationSettings;
   let fixture: ComponentFixture<NotificationSettings>;
+  let settingsService: SettingsService;
 
   beforeEach(async () => {
+    localStorage.clear();
     await TestBed.configureTestingModule({
-      imports: [NotificationSettings],
+      imports: [NotificationSettings]
     }).compileComponents();
 
+    settingsService = TestBed.inject(SettingsService);
     fixture = TestBed.createComponent(NotificationSettings);
-    component = fixture.componentInstance;
-    await fixture.whenStable();
+    fixture.detectChanges();
   });
 
-  it('should create', () => {
-    expect(component).toBeTruthy();
+  it('should toggle notification preferences', () => {
+    const checkbox = fixture.nativeElement.querySelector(
+      'input[aria-label="Sound alerts"]'
+    ) as HTMLInputElement;
+    expect(checkbox.checked).toBe(true);
+
+    checkbox.click();
+    fixture.detectChanges();
+    expect(settingsService.notifications().sound).toBe(false);
   });
 });
