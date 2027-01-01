@@ -69,20 +69,25 @@
   <div class="mt-auto flex flex-col items-center">
 
     <!-- Settings -->
-    <button
-  matTooltip="Settings"
-  matTooltipPosition="right"
->
+    <a
+      routerLink="/settings"
+      routerLinkActive="text-violet-400"
+      matTooltip="Settings"
+      matTooltipPosition="right"
+      aria-label="Settings"
+      class="hover:text-violet-300 transition-colors"
+    >
       <svg
         lucideSettings
         [size]="24"
         [strokeWidth]="2"
       ></svg>
-    </button>
+    </a>
 
     <!-- Profile -->
     <a
       routerLink="/profile"
+      routerLinkActive="ring-2 ring-violet-400"
       matTooltip="Profile"
       matTooltipPosition="right"
       aria-label="Profile"

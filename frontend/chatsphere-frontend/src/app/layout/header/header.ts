@@ -62,6 +62,10 @@ export class Header {
     void this.router.navigate(['/profile']);
   }
 
+  goToSettings(): void {
+    void this.router.navigate(['/settings']);
+  }
+
   logout(): void {
 
     const dialogRef = this.dialog.open(ConfirmationDialog, {
