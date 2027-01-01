@@ -1,13 +1,22 @@
-@if (resolvedImageUrl(); as src) {
-  <img
-    [src]="src"
-    [alt]="name() || 'User avatar'"
-    [class]="sizeClass() + ' rounded-full object-cover shrink-0 border border-slate-200'"
-  />
-} @else {
-  <span
-    [class]="sizeClass() + ' rounded-full bg-violet-600 text-white flex items-center justify-center font-semibold shrink-0'"
-  >
-    {{ initials() }}
-  </span>
-}
+<span class="relative inline-flex shrink-0">
+  @if (resolvedImageUrl(); as src) {
+    <img
+      [src]="src"
+      [alt]="name() || 'User avatar'"
+      [class]="sizeClass() + ' rounded-full object-cover shrink-0 border border-slate-200'"
+    />
+  } @else {
+    <span
+      [class]="sizeClass() + ' rounded-full bg-violet-600 text-white flex items-center justify-center font-semibold shrink-0'"
+    >
+      {{ initials() }}
+    </span>
+  }
+
+  @if (online() === true) {
+    <span
+      aria-label="Online"
+      class="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white"
+    ></span>
+  }
+</span>

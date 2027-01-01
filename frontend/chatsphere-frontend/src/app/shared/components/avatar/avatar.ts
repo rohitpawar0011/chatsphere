@@ -12,6 +12,7 @@ export class Avatar {
   readonly name = input('');
   readonly imageUrl = input<string | null | undefined>(null);
   readonly sizeClass = input('w-9 h-9 text-sm');
+  readonly online = input<boolean | null>(null);
 
   private readonly backendOrigin = environment.apiUrl.replace(/\/api\/?$/, '');
 

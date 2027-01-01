@@ -31,4 +31,15 @@ describe('Avatar', () => {
     fixture.detectChanges();
     expect(img.getAttribute('src')).toBe('https://cdn.example.com/a.png');
   });
+
+  it('should show optional online status dot when online is true', () => {
+    fixture.componentRef.setInput('name', 'Alice');
+    fixture.componentRef.setInput('online', false);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[aria-label="Online"]')).toBeNull();
+
+    fixture.componentRef.setInput('online', true);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[aria-label="Online"]')).toBeTruthy();
+  });
 });

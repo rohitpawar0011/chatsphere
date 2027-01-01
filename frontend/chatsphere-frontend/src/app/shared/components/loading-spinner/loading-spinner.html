@@ -1,1 +1,13 @@
-<p>loading-spinner works!</p>
+<div
+  role="status"
+  [attr.aria-label]="label() || 'Loading'"
+  class="inline-flex items-center gap-2.5 text-slate-500 dark:text-slate-400"
+>
+  <span
+    [class]="spinnerClass() + ' rounded-full border-slate-200 border-t-violet-600 animate-spin inline-block shrink-0'"
+  ></span>
+
+  @if (label()) {
+    <span class="text-sm font-medium">{{ label() }}</span>
+  }
+</div>

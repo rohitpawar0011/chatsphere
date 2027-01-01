@@ -1,8 +1,15 @@
-import { Directive } from '@angular/core';
+import { Directive, ElementRef, afterNextRender, inject } from '@angular/core';
 
 @Directive({
   selector: '[appAutoFocus]',
+  standalone: true,
 })
 export class AutoFocus {
-  constructor() {}
+  private readonly elementRef = inject(ElementRef<HTMLElement>);
+
+  constructor() {
+    afterNextRender(() => {
+      this.elementRef.nativeElement.focus?.();
+    });
+  }
 }
