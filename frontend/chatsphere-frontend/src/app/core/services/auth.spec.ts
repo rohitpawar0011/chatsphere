@@ -113,4 +113,46 @@ describe('AuthService', () => {
     expect(websocketSpy.disconnect).toHaveBeenCalled();
     expect(notificationSpy.reset).toHaveBeenCalled();
   });
+
+  it('should restore session on initializeAuth when token is valid and logout when invalid', () => {
+    // No token -> skips network call
+    let done = false;
+    service.initializeAuth().subscribe(() => (done = true));
+    expect(done).toBe(true);
+
+    // Valid token -> fetches /users/me and connects websocket
+    localStorage.setItem('token', 'saved-jwt');
+    service.initializeAuth().subscribe();
+    const meReq = httpMock.expectOne(`${environment.apiUrl}/users/me`);
+    expect(meReq.request.method).toBe('GET');
+    meReq.flush({
+      id: 1,
+      username: 'alice',
+      email: 'alice@example.com',
+      displayName: 'Alice',
+      profilePicture: null
+    });
+    expect(service.isAuthenticated()).toBe(true);
+    expect(service.currentUser()?.username).toBe('alice');
+    expect(websocketSpy.connect).toHaveBeenCalledWith('saved-jwt');
+
+    // Invalid token -> clears session
+    service.initializeAuth().subscribe();
+    const failReq = httpMock.expectOne(`${environment.apiUrl}/users/me`);
+    failReq.flush({}, { status: 401, statusText: 'Unauthorized' });
+    expect(service.isAuthenticated()).toBe(false);
+    expect(localStorage.getItem('token')).toBeNull();
+  });
+
+  it('should update live user signal via setCurrentUser', () => {
+    service.setCurrentUser({
+      id: 2,
+      username: 'bob',
+      email: 'bob@example.com',
+      displayName: 'Bob',
+      profilePicture: '/uploads/avatars/bob.png'
+    });
+    expect(service.isAuthenticated()).toBe(true);
+    expect(service.currentUser()?.displayName).toBe('Bob');
+  });
 });
