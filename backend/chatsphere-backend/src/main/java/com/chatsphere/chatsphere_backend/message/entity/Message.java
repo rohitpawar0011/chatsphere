@@ -11,7 +11,15 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Entity
-@Table(name = "messages")
+@Table(
+    name = "messages",
+    indexes = {
+        @Index(
+            name = "idx_messages_conversation_created",
+            columnList = "conversation_id, created_at"
+        )
+    }
+)
 @Getter
 @Setter
 @NoArgsConstructor

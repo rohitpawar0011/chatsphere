@@ -14,6 +14,12 @@ import java.time.LocalDateTime;
         @UniqueConstraint(
             columnNames = {"conversation_id", "user_id"}
         )
+    },
+    indexes = {
+        @Index(
+            name = "idx_conv_members_user_conv",
+            columnList = "user_id, conversation_id"
+        )
     }
 )
 @Getter
